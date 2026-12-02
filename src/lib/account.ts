@@ -26,12 +26,12 @@ export function getAccountDTO(userId: string) {
   return row ? toAccountDTO(row) : null;
 }
 
-export function createPracticeAccount(userId: string) {
+export function createPracticeAccount(userId: string, balance = 1000) {
   const loginid = `DMO${randomInt(100000, 999999)}`;
   saveAccount(userId, {
     loginid,
     currency: "USD",
-    balance: 10000,
+    balance,
     isVirtual: true,
     mode: "demo",
     activeMode: "practice",

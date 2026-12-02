@@ -1,0 +1,72 @@
+name: Somnia live preview
+
+on:
+  push:
+    branches: [preview-live]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          SOMNIA_DB_PATH: .data/preview.db
+          TOKEN_ENCRYPTION_KEY: preview-only-key-change-me
+          SOMNIA_ADMIN_EMAILS: tester@somnia.build
+
+      - name: Start Somnia
+        run: |
+          mkdir -p .data
+          nohup npm run start -- -H 0.0.0.0 -p 3000 > /tmp/somnia.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/login > /dev/null; then
+              echo "Somnia is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/somnia.log
+          exit 1
+        env:
+          SOMNIA_DB_PATH: .data/preview.db
+          TOKEN_ENCRYPTION_KEY: preview-only-key-change-me
+          SOMNIA_ADMIN_EMAILS: tester@somnia.build
+
+      - name: Open public tunnel
+        run: |
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          nohup /tmp/cloudflared tunnel --url http://127.0.0.1:3000 --no-autoupdate > /tmp/cloudflared.log 2>&1 &
+          URL=""
+          for i in $(seq 1 60); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
+            if [ -n "$URL" ]; then break; fi
+            sleep 2
+          done
+          if [ -z "$URL" ]; then cat /tmp/cloudflared.log; exit 1; fi
+          echo "PREVIEW_URL=$URL" >> "$GITHUB_ENV"
+          gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "Somnia live preview: $URL
+
+          This link is served from a GitHub Actions runner and stays live for about one hour. Sign up or use the demo button on the login screen."
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Keep preview alive
+        run: sleep 3600

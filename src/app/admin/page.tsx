@@ -1,0 +1,31 @@
+import Link from "next/link";
+import { currentAdmin } from "@/lib/admin";
+import { AdminPanel } from "@/components/admin/AdminPanel";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminPage() {
+  const admin = await currentAdmin();
+  if (!admin) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#050807] px-6 text-center">
+        <div className="max-w-md">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mint">Somnia admin</p>
+          <h1 className="mt-3 text-2xl font-semibold text-white">Admin access required</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Add your signed-in email to <code className="text-white/80">SOMNIA_ADMIN_EMAILS</code> and restart the server.
+            No account tokens are ever shown here.
+          </p>
+          <Link href="/app" className="mt-5 inline-flex rounded-full border border-white/10 px-4 py-2 text-sm text-white">
+            Back to Somnia
+          </Link>
+        </div>
+      </main>
+    );
+  }
+  return (
+    <main className="min-h-screen bg-[#050807] px-4 py-6 text-white sm:px-8">
+      <AdminPanel adminEmail={admin.email} />
+    </main>
+  );
+}

@@ -199,7 +199,9 @@ export function OnboardingFlow({
           {[
             `${bot.symbolLabel} market linked`,
             `Risk Guard armed · ${comfort ?? risk} sizing`,
-            `Simulated capital ${money(capital, "USD")}`,
+            accountId && accountId !== "simulated"
+              ? "Deriv account linked"
+              : `Simulated capital ${money(capital, "USD")}`,
           ].map((item, index) => (
             <motion.p
               key={item}
@@ -312,7 +314,10 @@ export function OnboardingFlow({
           )}
         </div>
         <p className="flex items-center justify-center gap-1.5 text-center text-[10px] text-faint">
-          <ShieldCheck size={11} /> Simulated capital only. Nothing is deposited.
+          <ShieldCheck size={11} />
+          {accountId && accountId !== "simulated"
+            ? "Deriv contracts. Risk Guard caps every trade."
+            : "Simulated capital only. Nothing is deposited."}
         </p>
       </div>
     </main>

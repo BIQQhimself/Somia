@@ -8,6 +8,8 @@ import {
   type TradeRow,
 } from "@/lib/db";
 import type { BotDefinition } from "@/lib/bots";
+import type { Selection } from "@/lib/engine-v2/types";
+import { gateForCombo } from "@/lib/engine-v2/service";
 import { getBot } from "@/lib/bots";
 import { logDerivEvent } from "./logging";
 import { DerivRestError } from "./rest";
@@ -51,8 +53,8 @@ export function durationFor(bot: BotDefinition, signal: ExecutionSignal) {
   return { duration: Math.max(15, signal.durationSec), unit: "s" as const };
 }
 
-export function liveClientOrderId(run: RunRow, signal: ExecutionSignal) {
-  return `${run.id}:${run.next_trade_at}:${signal.direction}`.slice(0, 120);
+export function liveClientOrderId(run: RunRow, signal: ExecutionSignal, selection?: Selection) {
+  return `${run.id}:${run.next_trade_at}:${selection?.comboKey ?? signal.direction}`.slice(0, 120);
 }
 
 export async function placeLiveOrder(input: {
@@ -61,12 +63,13 @@ export async function placeLiveOrder(input: {
   signal: ExecutionSignal;
   stake: number;
   quote: number;
+  selection?: Selection;
 }) {
-  const { run, bot, signal, stake } = input;
+  const { run, bot, signal, stake, selection } = input;
   if (!run.deriv_account_id) {
     throw new DerivSafetyError("account_missing", "This bot has no Deriv account attached.");
   }
-  const config = requireDerivConfig();
+  const config = requireDerivConfig(run.user_id);
   assertGlobalKillSwitch(config.globalKillSwitch);
   const account = accountForTrade(run.user_id, run.deriv_account_id);
   assertAccountEnabled({
@@ -74,6 +77,17 @@ export async function placeLiveOrder(input: {
     accountType: account.account_type,
     realOptInAt: account.real_opt_in_at,
   });
+  if (selection) {
+    const gate = gateForCombo(selection.comboKey, "demo");
+    if (account.account_type === "real" && !gate.eligible) {
+      throw new DerivSafetyError(
+        "combo_not_validated",
+        `Real trading is locked for ${selection.market.label} ${selection.contractType}: ${gate.reasons.join("; ")}.`
+      );
+    }
+  } else if (account.account_type === "real") {
+    throw new DerivSafetyError("selection_required", "Real trading needs a validated market and contract selection.");
+  }
 
   const fresh = (await restForUser(run.user_id).listAccounts()).find(
     (item) => item.accountId === account.account_id
@@ -86,7 +100,7 @@ export async function placeLiveOrder(input: {
   const stakeCheck = validateStake({ stake, balance: account.balance, config });
   if (!stakeCheck.ok) throw new DerivSafetyError("stake_rejected", stakeCheck.reason);
 
-  const clientOrderId = liveClientOrderId(run, signal);
+  const clientOrderId = liveClientOrderId(run, signal, selection);
   const existing = getTradeByClientOrderId(clientOrderId);
   if (existing) return { tradeId: existing.id, contractId: existing.contract_id, duplicate: true };
   const pending = listPendingDerivOrders(run.user_id, account.account_id).find(
@@ -97,18 +111,21 @@ export async function placeLiveOrder(input: {
     return { tradeId: null, contractId: pending.contract_id, duplicate: true };
   }
 
-  const contractType = contractTypeFor(signal.direction);
-  const duration = durationFor(bot, signal);
+  const contractType = selection?.contractType ?? contractTypeFor(signal.direction);
+  const duration = selection
+    ? { duration: selection.durationSec, unit: selection.durationUnit }
+    : durationFor(bot, signal);
+  const symbol = selection?.market.symbol ?? bot.symbol;
   const request = {
     amount: stakeCheck.stake,
     basis: "stake",
     contract_type: contractType,
     currency: account.currency,
-    underlying_symbol: bot.symbol,
+    underlying_symbol: symbol,
     duration: duration.duration,
     duration_unit: duration.unit,
     _entryPrice: input.quote,
-    _durationSec: signal.durationSec,
+    _durationSec: selection?.durationSec ?? signal.durationSec,
     _direction: signal.direction,
   };
   const order = createDerivOrder({
@@ -130,7 +147,7 @@ export async function placeLiveOrder(input: {
       basis: "stake",
       contract_type: contractType,
       currency: account.currency,
-      underlying_symbol: bot.symbol,
+      underlying_symbol: symbol,
       duration: duration.duration,
       duration_unit: duration.unit,
       passthrough: { clientOrderId, runId: run.id },
@@ -161,11 +178,20 @@ export async function placeLiveOrder(input: {
     const tradeId = openTrade({
       runId: run.id,
       userId: run.user_id,
-      symbol: bot.symbol,
+      symbol,
       direction: signal.direction,
       stake: Number(receipt.buy_price ?? stakeCheck.stake),
       entryPrice: input.quote,
-      closesAt: Date.now() + duration.duration * (duration.unit === "t" ? 5000 : 1000),
+      closesAt: Date.now() + duration.duration * 1000,
+      marketLabel: selection?.market.label ?? bot.symbolLabel,
+      contractType,
+      durationSec: selection?.durationSec ?? signal.durationSec,
+      scoreJson: selection ? JSON.stringify(selection.score) : null,
+      expectedWinProb: selection?.estimatedWinRate ?? null,
+      expectedPayout: selection?.payout ?? null,
+      expectedEv: selection?.expectedValue ?? null,
+      environment: account.account_type === "real" ? "real" : "demo",
+      comboKey: selection?.comboKey ?? null,
       entryReason: signal.reason,
       signalQuality: signal.quality,
       broker: "deriv",

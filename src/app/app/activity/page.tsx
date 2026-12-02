@@ -13,7 +13,7 @@ import { Chip, SourceBadge } from "@/components/ui/Pills";
 import { BotGlyph } from "@/components/ui/BotGlyph";
 import { getBot } from "@/lib/bots";
 import type { TradeDTO } from "@/lib/types";
-import { cn, money, timeAgo } from "@/lib/utils";
+import { cn, environmentLabel, money, timeAgo } from "@/lib/utils";
 
 type ActivityPayload = {
   trades: TradeDTO[];
@@ -202,19 +202,23 @@ export default function ActivityPage() {
                       <p className="truncate text-[12.5px] font-medium text-white">
                         {trade.botName}
                         <span className="ml-1.5 font-normal text-muted">· {trade.direction}</span>
-                        {trade.broker === "deriv" ? (
-                          <span className="ml-1.5 rounded-full border border-mint/20 bg-mint/[0.07] px-1.5 py-0.5 align-middle text-[8px] font-semibold uppercase tracking-[0.06em] text-mint">
-                            Deriv
-                          </span>
-                        ) : (
-                          <span className="ml-1.5 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 align-middle text-[8px] font-semibold uppercase tracking-[0.06em] text-faint">
-                            Sim
-                          </span>
-                        )}
+                        <span
+                          className={cn(
+                            "ml-1.5 rounded-full border px-1.5 py-0.5 align-middle text-[8px] font-semibold uppercase tracking-[0.06em]",
+                            trade.environment === "real"
+                              ? "border-gold/25 bg-gold/[0.08] text-gold"
+                              : trade.environment === "demo"
+                                ? "border-mint/20 bg-mint/[0.07] text-mint"
+                                : "border-white/[0.07] bg-white/[0.03] text-faint"
+                          )}
+                        >
+                          {environmentLabel(trade.environment, trade.broker)}
+                        </span>
                       </p>
                       <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-faint">
                         <span className="num">
-                          {trade.entryPrice.toFixed(2)} → {trade.exitPrice?.toFixed(2) ?? "open"}
+                          {trade.marketLabel ?? trade.symbol} · {trade.entryPrice.toFixed(2)} →{" "}
+                          {trade.exitPrice?.toFixed(2) ?? "open"}
                         </span>
                         <span>·</span>
                         {trade.closedAt ? timeAgo(trade.closedAt) : "just now"}

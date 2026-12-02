@@ -2,6 +2,9 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import type { AnalyticsTrade, ControlTrade, RiskSettings } from "./engine-v2/types";
+import { DEFAULT_RISK_SETTINGS, normalizeRiskSettings } from "./engine-v2/risk";
+import { DEFAULT_PARAMETERS } from "./engine-v2/tuning";
 
 const DB_PATH = process.env.SOMNIA_DB_PATH || path.join(process.cwd(), ".data", "somnia.db");
 
@@ -109,6 +112,17 @@ function init() {
       client_order_id TEXT,
       broker_status TEXT,
       broker_payload TEXT,
+      market_label TEXT,
+      contract_type TEXT,
+      duration_sec INTEGER,
+      score_json TEXT,
+      expected_win_prob REAL,
+      expected_payout REAL,
+      expected_ev REAL,
+      actual_ev REAL,
+      environment TEXT NOT NULL DEFAULT 'practice',
+      combo_key TEXT,
+      control INTEGER NOT NULL DEFAULT 0,
       opened_at INTEGER NOT NULL,
       closes_at INTEGER NOT NULL,
       closed_at INTEGER
@@ -142,6 +156,7 @@ function init() {
       status TEXT NOT NULL DEFAULT 'connected',
       last_error TEXT,
       app_id TEXT,
+      auth_method TEXT NOT NULL DEFAULT 'oauth',
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -191,6 +206,82 @@ function init() {
       value TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS risk_settings (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      stake_mode TEXT NOT NULL DEFAULT 'fixed',
+      stake_value REAL NOT NULL DEFAULT 2,
+      daily_loss_limit_pct REAL NOT NULL DEFAULT 0.05,
+      max_stake_per_trade REAL NOT NULL DEFAULT 50,
+      max_concurrent_trades INTEGER NOT NULL DEFAULT 5,
+      max_exposure_pct REAL NOT NULL DEFAULT 0.15,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS control_trades (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      bot_slug TEXT NOT NULL,
+      combo_key TEXT NOT NULL,
+      symbol TEXT NOT NULL,
+      contract_type TEXT NOT NULL,
+      duration_sec INTEGER NOT NULL,
+      direction TEXT NOT NULL,
+      stake REAL NOT NULL,
+      entry_price REAL NOT NULL,
+      exit_price REAL,
+      outcome TEXT,
+      pnl REAL NOT NULL DEFAULT 0,
+      payout REAL NOT NULL,
+      opened_at INTEGER NOT NULL,
+      closes_at INTEGER NOT NULL,
+      closed_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS engine_parameter_sets (
+      id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL UNIQUE,
+      parameters_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at INTEGER NOT NULL,
+      activated_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS engine_parameter_proposals (
+      id TEXT PRIMARY KEY,
+      base_version INTEGER NOT NULL,
+      parameters_json TEXT NOT NULL,
+      evidence_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_by TEXT,
+      reviewed_at INTEGER,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS engine_audit (
+      id TEXT PRIMARY KEY,
+      actor TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target TEXT NOT NULL,
+      meta_json TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS engine_combo_validation (
+      combo_key TEXT PRIMARY KEY,
+      out_of_sample_passed INTEGER NOT NULL DEFAULT 0,
+      evidence_json TEXT NOT NULL DEFAULT '{}',
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS engine_kill_switches (
+      scope TEXT NOT NULL,
+      key TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      reason TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (scope, key)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_runs_user ON bot_runs(user_id, status);
     CREATE INDEX IF NOT EXISTS idx_trades_run ON trades(run_id, closed_at);
     CREATE INDEX IF NOT EXISTS idx_trades_user ON trades(user_id, closed_at);
@@ -199,6 +290,8 @@ function init() {
     CREATE INDEX IF NOT EXISTS idx_deriv_accounts_user ON deriv_trading_accounts(user_id, account_type);
     CREATE INDEX IF NOT EXISTS idx_deriv_orders_user ON deriv_orders(user_id, account_id, status);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_deriv_orders_contract ON deriv_orders(account_id, contract_id) WHERE contract_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_control_trades_combo ON control_trades(combo_key, closed_at);
+    CREATE INDEX IF NOT EXISTS idx_engine_audit_created ON engine_audit(created_at);
   `);
 
   const accountColumns = db
@@ -214,6 +307,13 @@ function init() {
   const profileColumns = db.prepare("PRAGMA table_info(profiles)").all() as Array<{ name: string }>;
   if (!profileColumns.some((column) => column.name === "active_deriv_account_id")) {
     db.exec("ALTER TABLE profiles ADD COLUMN active_deriv_account_id TEXT");
+  }
+
+  const connectionColumns = db
+    .prepare("PRAGMA table_info(deriv_connections)")
+    .all() as Array<{ name: string }>;
+  if (!connectionColumns.some((column) => column.name === "auth_method")) {
+    db.exec("ALTER TABLE deriv_connections ADD COLUMN auth_method TEXT NOT NULL DEFAULT 'oauth'");
   }
 
   const runColumns = db.prepare("PRAGMA table_info(bot_runs)").all() as Array<{ name: string }>;
@@ -245,14 +345,30 @@ function init() {
     client_order_id: "ALTER TABLE trades ADD COLUMN client_order_id TEXT",
     broker_status: "ALTER TABLE trades ADD COLUMN broker_status TEXT",
     broker_payload: "ALTER TABLE trades ADD COLUMN broker_payload TEXT",
+    market_label: "ALTER TABLE trades ADD COLUMN market_label TEXT",
+    contract_type: "ALTER TABLE trades ADD COLUMN contract_type TEXT",
+    duration_sec: "ALTER TABLE trades ADD COLUMN duration_sec INTEGER",
+    score_json: "ALTER TABLE trades ADD COLUMN score_json TEXT",
+    expected_win_prob: "ALTER TABLE trades ADD COLUMN expected_win_prob REAL",
+    expected_payout: "ALTER TABLE trades ADD COLUMN expected_payout REAL",
+    expected_ev: "ALTER TABLE trades ADD COLUMN expected_ev REAL",
+    actual_ev: "ALTER TABLE trades ADD COLUMN actual_ev REAL",
+    environment: "ALTER TABLE trades ADD COLUMN environment TEXT NOT NULL DEFAULT 'practice'",
+    combo_key: "ALTER TABLE trades ADD COLUMN combo_key TEXT",
+    control: "ALTER TABLE trades ADD COLUMN control INTEGER NOT NULL DEFAULT 0",
   };
   for (const [name, sql] of Object.entries(tradeMigrations)) {
     if (!tradeColumns.some((column) => column.name === name)) db.exec(sql);
+  }
+  const controlColumns = db.prepare("PRAGMA table_info(control_trades)").all() as Array<{ name: string }>;
+  if (!controlColumns.some((column) => column.name === "environment")) {
+    db.exec("ALTER TABLE control_trades ADD COLUMN environment TEXT NOT NULL DEFAULT 'practice'");
   }
   db.exec("UPDATE trades SET remaining_stake = stake WHERE remaining_stake IS NULL");
   db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_client_order ON trades(client_order_id) WHERE client_order_id IS NOT NULL"
   );
+  db.exec("CREATE INDEX IF NOT EXISTS idx_trades_combo ON trades(combo_key, closed_at)");
 
   return db;
 }
@@ -358,6 +474,17 @@ export type TradeRow = {
   client_order_id: string | null;
   broker_status: string | null;
   broker_payload: string | null;
+  market_label: string | null;
+  contract_type: string | null;
+  duration_sec: number | null;
+  score_json: string | null;
+  expected_win_prob: number | null;
+  expected_payout: number | null;
+  expected_ev: number | null;
+  actual_ev: number | null;
+  environment: "practice" | "demo" | "real" | "control";
+  combo_key: string | null;
+  control: number;
   opened_at: number;
   closes_at: number;
   closed_at: number | null;
@@ -382,6 +509,7 @@ export type DerivConnectionRow = {
   status: "connected" | "reconnect_required" | "revoked" | "error";
   last_error: string | null;
   app_id: string | null;
+  auth_method: "oauth" | "pat";
   created_at: number;
   updated_at: number;
 };
@@ -576,6 +704,12 @@ export function setActiveMode(userId: string, mode: "practice" | "real") {
     .run(mode, userId);
 }
 
+export function setPracticeAccountBalance(userId: string, balance: number) {
+  getDb()
+    .prepare("UPDATE deriv_accounts SET balance = ? WHERE user_id = ? AND is_virtual = 1")
+    .run(balance, userId);
+}
+
 export function removeAccount(userId: string) {
   getDb().prepare("DELETE FROM deriv_accounts WHERE user_id = ?").run(userId);
 }
@@ -716,6 +850,15 @@ export function openTrade(input: {
   clientOrderId?: string | null;
   brokerStatus?: string | null;
   brokerPayload?: string | null;
+  marketLabel?: string | null;
+  contractType?: string | null;
+  durationSec?: number | null;
+  scoreJson?: string | null;
+  expectedWinProb?: number | null;
+  expectedPayout?: number | null;
+  expectedEv?: number | null;
+  environment?: "practice" | "demo" | "real" | "control";
+  comboKey?: string | null;
 }) {
   const id = newId("tr_");
   getDb()
@@ -723,8 +866,10 @@ export function openTrade(input: {
       `INSERT INTO trades
         (id, run_id, user_id, symbol, direction, stake, entry_price, entry_reason,
          signal_quality, peak_price, trough_price, remaining_stake, opened_at, closes_at,
-         broker, account_id, contract_id, client_order_id, broker_status, broker_payload)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         broker, account_id, contract_id, client_order_id, broker_status, broker_payload,
+         market_label, contract_type, duration_sec, score_json, expected_win_prob,
+         expected_payout, expected_ev, environment, combo_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -746,7 +891,16 @@ export function openTrade(input: {
       input.contractId ?? null,
       input.clientOrderId ?? null,
       input.brokerStatus ?? null,
-      input.brokerPayload ?? null
+      input.brokerPayload ?? null,
+      input.marketLabel ?? null,
+      input.contractType ?? null,
+      input.durationSec ?? null,
+      input.scoreJson ?? null,
+      input.expectedWinProb ?? null,
+      input.expectedPayout ?? null,
+      input.expectedEv ?? null,
+      input.environment ?? "practice",
+      input.comboKey ?? null
     );
   return id;
 }
@@ -774,6 +928,16 @@ export function updateTrade(id: string, patch: Partial<TradeRow>) {
     "client_order_id",
     "broker_status",
     "broker_payload",
+    "market_label",
+    "contract_type",
+    "duration_sec",
+    "score_json",
+    "expected_win_prob",
+    "expected_payout",
+    "expected_ev",
+    "actual_ev",
+    "environment",
+    "combo_key",
   ];
   const keys = Object.keys(patch).filter((key) => allowed.includes(key as keyof TradeRow));
   if (!keys.length) return;
@@ -793,6 +957,7 @@ export function closeTrade(
     digit: number;
     exitReason?: string;
     remainingStake?: number;
+    actualEv?: number;
   }
 ) {
   updateTrade(id, {
@@ -802,6 +967,7 @@ export function closeTrade(
     digit: input.digit,
     exit_reason: input.exitReason ?? null,
     remaining_stake: input.remainingStake ?? 0,
+    actual_ev: input.actualEv ?? null,
     closed_at: Date.now(),
   });
 }
@@ -832,6 +998,12 @@ export function listOpenDerivTrades() {
     .all() as TradeRow[];
 }
 
+export function listOpenTradesForUser(userId: string) {
+  return getDb()
+    .prepare("SELECT * FROM trades WHERE user_id = ? AND closed_at IS NULL ORDER BY opened_at ASC")
+    .all(userId) as TradeRow[];
+}
+
 export function listOpenTradesForAccount(userId: string, accountId: string) {
   return getDb()
     .prepare(
@@ -859,6 +1031,403 @@ export function countTradesSince(userId: string, since: number) {
     )
     .get(userId, since) as { n: number; pnl: number; wins: number | null };
   return { trades: row.n, pnl: row.pnl ?? 0, wins: row.wins ?? 0 };
+}
+
+
+// ---------------- Risk settings ----------------
+
+export function getRiskSettings(userId: string): RiskSettings {
+  const row = getDb().prepare("SELECT * FROM risk_settings WHERE user_id = ?").get(userId) as
+    | {
+        stake_mode: string;
+        stake_value: number;
+        daily_loss_limit_pct: number;
+        max_stake_per_trade: number;
+        max_concurrent_trades: number;
+        max_exposure_pct: number;
+      }
+    | undefined;
+  if (!row) return { ...DEFAULT_RISK_SETTINGS };
+  return normalizeRiskSettings({
+    stakeMode: row.stake_mode === "percent" ? "percent" : "fixed",
+    stakeValue: row.stake_value,
+    dailyLossLimitPct: row.daily_loss_limit_pct,
+    maxStakePerTrade: row.max_stake_per_trade,
+    maxConcurrentTrades: row.max_concurrent_trades,
+    maxExposurePct: row.max_exposure_pct,
+  });
+}
+
+export function saveRiskSettings(userId: string, input: Partial<RiskSettings>) {
+  const settings = normalizeRiskSettings({ ...getRiskSettings(userId), ...input });
+  getDb()
+    .prepare(
+      `INSERT INTO risk_settings
+        (user_id, stake_mode, stake_value, daily_loss_limit_pct, max_stake_per_trade,
+         max_concurrent_trades, max_exposure_pct, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         stake_mode = excluded.stake_mode, stake_value = excluded.stake_value,
+         daily_loss_limit_pct = excluded.daily_loss_limit_pct,
+         max_stake_per_trade = excluded.max_stake_per_trade,
+         max_concurrent_trades = excluded.max_concurrent_trades,
+         max_exposure_pct = excluded.max_exposure_pct,
+         updated_at = excluded.updated_at`
+    )
+    .run(
+      userId,
+      settings.stakeMode,
+      settings.stakeValue,
+      settings.dailyLossLimitPct,
+      settings.maxStakePerTrade,
+      settings.maxConcurrentTrades,
+      settings.maxExposurePct,
+      Date.now()
+    );
+  return settings;
+}
+
+// ---------------- Analytics ----------------
+
+export function listAnalyticsTrades(limit = 20_000): AnalyticsTrade[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT t.symbol, t.contract_type, t.duration_sec, t.stake, t.pnl, t.outcome,
+              t.closed_at, t.environment, t.control, r.bot_slug
+         FROM trades t
+         JOIN bot_runs r ON r.id = t.run_id
+        WHERE t.closed_at IS NOT NULL AND t.combo_key IS NOT NULL
+        ORDER BY t.closed_at ASC
+        LIMIT ?`
+    )
+    .all(limit) as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
+    botSlug: String(row.bot_slug ?? ""),
+    symbol: String(row.symbol ?? ""),
+    contractType: String(row.contract_type ?? "CALL"),
+    durationSec: Number(row.duration_sec ?? 0),
+    stake: Number(row.stake ?? 0),
+    pnl: Number(row.pnl ?? 0),
+    outcome: row.outcome === "win" ? "win" : "loss",
+    closedAt: Number(row.closed_at ?? 0),
+    environment: (row.environment === "demo" || row.environment === "real"
+      ? row.environment
+      : "practice") as AnalyticsTrade["environment"],
+    control: Boolean(row.control),
+  }));
+}
+
+export function listControlTrades(environment?: "practice" | "demo" | "real", limit = 20_000): ControlTrade[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT combo_key, bot_slug, symbol, contract_type, duration_sec, stake, pnl, outcome, closed_at
+         FROM control_trades
+        WHERE closed_at IS NOT NULL ${environment ? "AND environment = ?" : ""}
+        ORDER BY closed_at ASC
+        LIMIT ?`
+    )
+    .all(...(environment ? [environment, limit] : [limit])) as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
+    comboKey: String(row.combo_key ?? ""),
+    botSlug: String(row.bot_slug ?? ""),
+    symbol: String(row.symbol ?? ""),
+    contractType: String(row.contract_type ?? ""),
+    durationSec: Number(row.duration_sec ?? 0),
+    stake: Number(row.stake ?? 0),
+    pnl: Number(row.pnl ?? 0),
+    outcome: row.outcome === "win" ? "win" : "loss",
+    closedAt: Number(row.closed_at ?? 0),
+  }));
+}
+
+export function openControlTrade(input: {
+  runId: string;
+  botSlug: string;
+  comboKey: string;
+  symbol: string;
+  contractType: string;
+  durationSec: number;
+  direction: string;
+  stake: number;
+  entryPrice: number;
+  payout: number;
+  closesAt: number;
+  environment?: "practice" | "demo" | "real";
+}) {
+  const id = newId("ctrl_");
+  getDb()
+    .prepare(
+      `INSERT INTO control_trades
+        (id, run_id, bot_slug, combo_key, symbol, contract_type, duration_sec, direction,
+         stake, entry_price, payout, opened_at, closes_at, environment)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      input.runId,
+      input.botSlug,
+      input.comboKey,
+      input.symbol,
+      input.contractType,
+      input.durationSec,
+      input.direction,
+      input.stake,
+      input.entryPrice,
+      input.payout,
+      Date.now(),
+      input.closesAt,
+      input.environment ?? "practice"
+    );
+  return id;
+}
+
+export function listOpenControlTrades() {
+  return getDb()
+    .prepare("SELECT * FROM control_trades WHERE closed_at IS NULL ORDER BY closes_at ASC")
+    .all() as Array<{ id: string; run_id: string; closes_at: number }>;
+}
+
+export function listOpenControlTradesForRun(runId: string) {
+  return getDb()
+    .prepare("SELECT * FROM control_trades WHERE run_id = ? AND closed_at IS NULL")
+    .all(runId) as Array<{
+    id: string;
+    run_id: string;
+    combo_key: string;
+    symbol: string;
+    contract_type: string;
+    duration_sec: number;
+    direction: string;
+    stake: number;
+    entry_price: number;
+    payout: number;
+    closes_at: number;
+  }>;
+}
+
+export function closeControlTrade(id: string, input: {
+  exitPrice: number;
+  outcome: "win" | "loss";
+  pnl: number;
+}) {
+  getDb()
+    .prepare(
+      "UPDATE control_trades SET exit_price = ?, outcome = ?, pnl = ?, closed_at = ? WHERE id = ?"
+    )
+    .run(input.exitPrice, input.outcome, input.pnl, Date.now(), id);
+}
+
+// ---------------- Engine parameters, audit and kill switches ----------------
+
+export type ParameterSetRow = {
+  id: string;
+  version: number;
+  parameters_json: string;
+  status: string;
+  created_at: number;
+  activated_at: number | null;
+};
+
+export type ParameterProposalRow = {
+  id: string;
+  base_version: number;
+  parameters_json: string;
+  evidence_json: string;
+  status: "pending" | "approved" | "rejected";
+  reviewed_by: string | null;
+  reviewed_at: number | null;
+  created_at: number;
+};
+
+export function getActiveParameterSet(): ParameterSetRow {
+  const db = getDb();
+  const active = db
+    .prepare("SELECT * FROM engine_parameter_sets WHERE status = 'active' ORDER BY version DESC LIMIT 1")
+    .get() as ParameterSetRow | undefined;
+  if (active) return active;
+  const id = newId("param_");
+  const now = Date.now();
+  db.prepare(
+    "INSERT INTO engine_parameter_sets (id, version, parameters_json, status, created_at, activated_at) VALUES (?, 1, ?, 'active', ?, ?)"
+  ).run(id, JSON.stringify(DEFAULT_PARAMETERS), now, now);
+  return db.prepare("SELECT * FROM engine_parameter_sets WHERE id = ?").get(id) as ParameterSetRow;
+}
+
+export function listParameterSets() {
+  return getDb()
+    .prepare("SELECT * FROM engine_parameter_sets ORDER BY version DESC")
+    .all() as ParameterSetRow[];
+}
+
+export function createParameterSet(parameters: Record<string, number>, status = "active") {
+  const db = getDb();
+  const row = db.prepare("SELECT MAX(version) as version FROM engine_parameter_sets").get() as {
+    version: number | null;
+  };
+  const version = (row.version ?? 0) + 1;
+  const id = newId("param_");
+  const now = Date.now();
+  if (status === "active") db.prepare("UPDATE engine_parameter_sets SET status = 'retired'").run();
+  db.prepare(
+    "INSERT INTO engine_parameter_sets (id, version, parameters_json, status, created_at, activated_at) VALUES (?, ?, ?, ?, ?, ?)"
+  ).run(id, version, JSON.stringify(parameters), status, now, status === "active" ? now : null);
+  return db.prepare("SELECT * FROM engine_parameter_sets WHERE id = ?").get(id) as ParameterSetRow;
+}
+
+export function listParameterProposals(status?: string) {
+  if (status) {
+    return getDb()
+      .prepare("SELECT * FROM engine_parameter_proposals WHERE status = ? ORDER BY created_at DESC")
+      .all(status) as ParameterProposalRow[];
+  }
+  return getDb()
+    .prepare("SELECT * FROM engine_parameter_proposals ORDER BY created_at DESC")
+    .all() as ParameterProposalRow[];
+}
+
+export function createParameterProposal(input: {
+  baseVersion: number;
+  parameters: Record<string, number>;
+  evidence: Record<string, unknown>;
+}) {
+  const id = newId("proposal_");
+  getDb()
+    .prepare(
+      "INSERT INTO engine_parameter_proposals (id, base_version, parameters_json, evidence_json, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)"
+    )
+    .run(id, input.baseVersion, JSON.stringify(input.parameters), JSON.stringify(input.evidence), Date.now());
+  return id;
+}
+
+export function reviewParameterProposal(id: string, status: "approved" | "rejected", actor: string) {
+  const db = getDb();
+  const proposal = db
+    .prepare("SELECT * FROM engine_parameter_proposals WHERE id = ?")
+    .get(id) as ParameterProposalRow | undefined;
+  if (!proposal || proposal.status !== "pending") return null;
+  db.prepare(
+    "UPDATE engine_parameter_proposals SET status = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?"
+  ).run(status, actor, Date.now(), id);
+  let activated: ParameterSetRow | null = null;
+  if (status === "approved") {
+    activated = createParameterSet(JSON.parse(proposal.parameters_json) as Record<string, number>);
+  }
+  appendAudit({
+    actor,
+    action: `proposal_${status}`,
+    target: id,
+    meta: { baseVersion: proposal.base_version, activatedVersion: activated?.version ?? null },
+  });
+  return { proposal, activated };
+}
+
+export function rollbackParameterSet(id: string, actor: string) {
+  const db = getDb();
+  const target = db.prepare("SELECT * FROM engine_parameter_sets WHERE id = ?").get(id) as
+    | ParameterSetRow
+    | undefined;
+  if (!target) return null;
+  db.prepare("UPDATE engine_parameter_sets SET status = 'retired'").run();
+  db.prepare("UPDATE engine_parameter_sets SET status = 'active', activated_at = ? WHERE id = ?").run(
+    Date.now(),
+    id
+  );
+  appendAudit({ actor, action: "parameter_rollback", target: id, meta: { version: target.version } });
+  return target;
+}
+
+export function appendAudit(input: {
+  actor: string;
+  action: string;
+  target: string;
+  meta?: Record<string, unknown>;
+}) {
+  const id = newId("audit_");
+  getDb()
+    .prepare("INSERT INTO engine_audit (id, actor, action, target, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(id, input.actor, input.action, input.target, JSON.stringify(input.meta ?? {}), Date.now());
+  return id;
+}
+
+export function listAudit(limit = 200) {
+  return getDb()
+    .prepare("SELECT * FROM engine_audit ORDER BY created_at DESC LIMIT ?")
+    .all(limit) as Array<{
+    id: string;
+    actor: string;
+    action: string;
+    target: string;
+    meta_json: string;
+    created_at: number;
+  }>;
+}
+
+export function setKillSwitch(input: {
+  scope: "global" | "bot" | "user";
+  key: string;
+  enabled: boolean;
+  reason: string;
+}) {
+  getDb()
+    .prepare(
+      `INSERT INTO engine_kill_switches (scope, key, enabled, reason, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(scope, key) DO UPDATE SET enabled = excluded.enabled, reason = excluded.reason, updated_at = excluded.updated_at`
+    )
+    .run(input.scope, input.key, input.enabled ? 1 : 0, input.reason, Date.now());
+}
+
+export function getKillSwitch(scope: string, key: string) {
+  const row = getDb()
+    .prepare("SELECT * FROM engine_kill_switches WHERE scope = ? AND key = ?")
+    .get(scope, key) as { scope: string; key: string; enabled: number; reason: string } | undefined;
+  return row ?? null;
+}
+
+export function listKillSwitches() {
+  return getDb().prepare("SELECT * FROM engine_kill_switches ORDER BY updated_at DESC").all() as Array<{
+    scope: string;
+    key: string;
+    enabled: number;
+    reason: string;
+    updated_at: number;
+  }>;
+}
+
+export function setComboValidation(input: {
+  comboKey: string;
+  outOfSamplePassed: boolean;
+  evidence: Record<string, unknown>;
+}) {
+  getDb()
+    .prepare(
+      `INSERT INTO engine_combo_validation (combo_key, out_of_sample_passed, evidence_json, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(combo_key) DO UPDATE SET out_of_sample_passed = excluded.out_of_sample_passed,
+         evidence_json = excluded.evidence_json, updated_at = excluded.updated_at`
+    )
+    .run(input.comboKey, input.outOfSamplePassed ? 1 : 0, JSON.stringify(input.evidence), Date.now());
+}
+
+export function getValidatedCombos() {
+  const rows = getDb()
+    .prepare("SELECT combo_key FROM engine_combo_validation WHERE out_of_sample_passed = 1")
+    .all() as Array<{ combo_key: string }>;
+  return new Set(rows.map((row) => row.combo_key));
+}
+
+export function listComboValidation() {
+  return getDb().prepare("SELECT * FROM engine_combo_validation ORDER BY updated_at DESC").all() as Array<{
+    combo_key: string;
+    out_of_sample_passed: number;
+    evidence_json: string;
+    updated_at: number;
+  }>;
+}
+
+export function isKilled(scope: "global" | "bot" | "user", key: string) {
+  const row = getKillSwitch(scope, key);
+  return Boolean(row?.enabled);
 }
 
 // ---------------- Notifications ----------------

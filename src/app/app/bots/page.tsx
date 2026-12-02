@@ -90,7 +90,7 @@ export default function BotsPage() {
                     <RiskBadge risk={bot.risk} />
                   </div>
                   <p className="mt-1 text-[11.5px] text-muted">
-                    {bot.symbolLabel} · {bot.strategy}
+                    {bot.strategy} · market chosen by the shared engine
                   </p>
                   {bot.recommended ? (
                     <span className="mt-1.5 inline-flex whitespace-nowrap rounded-full border border-mint/25 bg-mint/[0.08] px-2 py-0.5 text-[8.5px] font-semibold uppercase tracking-[0.1em] text-mint">
@@ -106,22 +106,16 @@ export default function BotsPage() {
 
               <div className="relative mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3">
                 <div>
-                  <p className="text-[9px] uppercase tracking-[0.12em] text-faint">30-day model</p>
-                  <p className="num mt-1 text-[13.5px] font-semibold" style={{ color: bot.accent }}>
-                    +{bot.modeled30d}%
-                  </p>
+                  <p className="text-[9px] uppercase tracking-[0.12em] text-faint">Engine</p>
+                  <p className="mt-1 text-[12.5px] font-semibold text-white">Shared</p>
                 </div>
                 <div>
-                  <p className="text-[9px] uppercase tracking-[0.12em] text-faint">win rate</p>
-                  <p className="num mt-1 text-[13.5px] font-semibold text-white">
-                    {bot.modeledWinRate}%
-                  </p>
+                  <p className="text-[9px] uppercase tracking-[0.12em] text-faint">Demo gate</p>
+                  <p className="mt-1 text-[12.5px] font-semibold text-white">500 trades</p>
                 </div>
                 <div>
-                  <p className="text-[9px] uppercase tracking-[0.12em] text-faint">worst dip</p>
-                  <p className="num mt-1 text-[13.5px] font-semibold text-white">
-                    {bot.modeledDrawdown}%
-                  </p>
+                  <p className="text-[9px] uppercase tracking-[0.12em] text-faint">Real money</p>
+                  <p className="mt-1 text-[12.5px] font-semibold text-gold">Locked until pass</p>
                 </div>
               </div>
 
@@ -175,8 +169,8 @@ export default function BotsPage() {
       </div>
 
       <p className="mx-auto max-w-xl text-center text-[10px] leading-relaxed text-faint">
-        Modeled performance uses Deriv market data. Live results differ. Past or modeled results do
-        not predict future performance. Trading involves risk.
+        Practice results are simulated, not live. Real trading stays locked until a combo clears the
+        demo gate, beats its random control, and passes out-of-sample validation. Trading involves risk.
       </p>
 
       <StartBotSheet bot={sheetBot} open={Boolean(sheetBot)} onClose={() => setSheetBot(null)} />

@@ -1,4 +1,5 @@
 import "server-only";
+import { MARKET_CATALOG } from "./engine-v2/markets";
 const DERIV_PUBLIC_WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
 
 export type Tick = { epoch: number; quote: number; digit: number };
@@ -12,18 +13,22 @@ type SymbolConfig = {
   spike?: boolean;
 };
 
-const SYMBOLS: Record<string, SymbolConfig> = {
-  R_10: { base: 6421.512, decimals: 3, vol: 0.00013 },
-  R_25: { base: 2716.845, decimals: 3, vol: 0.00034 },
-  R_75: { base: 104823.72, decimals: 2, vol: 0.00082 },
-  R_100: { base: 1633.47, decimals: 2, vol: 0.00108 },
-  BOOM500: { base: 9427.63, decimals: 2, vol: 0.00042, drift: -0.000005, spike: true },
-  CRASH500: { base: 8642.11, decimals: 2, vol: 0.00042, drift: 0.000005 },
-};
+const SYMBOLS: Record<string, SymbolConfig> = Object.fromEntries(
+  MARKET_CATALOG.map((market) => [
+    market.symbol,
+    {
+      base: market.base,
+      decimals: market.decimals,
+      vol: market.volatility,
+      drift: market.symbol.startsWith("BOOM") ? -0.000005 : market.symbol.startsWith("CRASH") ? 0.000005 : 0,
+      spike: market.symbol.startsWith("BOOM") || market.symbol.startsWith("CRASH"),
+    },
+  ])
+);
 
 export const SUPPORTED_SYMBOLS = Object.keys(SYMBOLS);
 
-const HISTORY = 420;
+const HISTORY = 10000;
 const TICK_MS = 1000;
 
 function gaussian() {

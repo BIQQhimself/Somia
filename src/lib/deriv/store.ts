@@ -13,13 +13,14 @@ export function saveDerivConnection(input: {
   expiresAt: number;
   scopes: string;
   appId: string;
+  authMethod?: "oauth" | "pat";
 }) {
   const now = Date.now();
   getDb()
     .prepare(
       `INSERT INTO deriv_connections
-        (user_id, access_token_cipher, expires_at, scopes, status, last_error, app_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'connected', NULL, ?, ?, ?)
+        (user_id, access_token_cipher, expires_at, scopes, status, last_error, app_id, auth_method, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'connected', NULL, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
         access_token_cipher = excluded.access_token_cipher,
         expires_at = excluded.expires_at,
@@ -27,9 +28,19 @@ export function saveDerivConnection(input: {
         status = 'connected',
         last_error = NULL,
         app_id = excluded.app_id,
+        auth_method = excluded.auth_method,
         updated_at = excluded.updated_at`
     )
-    .run(input.userId, input.tokenCipher, input.expiresAt, input.scopes, input.appId, now, now);
+    .run(
+      input.userId,
+      input.tokenCipher,
+      input.expiresAt,
+      input.scopes,
+      input.appId,
+      input.authMethod ?? "oauth",
+      now,
+      now
+    );
 }
 
 export function getDerivConnection(userId: string) {

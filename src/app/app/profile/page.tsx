@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAppData } from "@/components/app/AppDataProvider";
 import { DerivConnection } from "@/components/deriv/DerivConnection";
+import { RiskSettingsCard } from "@/components/account/RiskSettingsCard";
 import { BadgeIcon } from "@/components/ui/BadgeIcon";
 import { useToast } from "@/components/ui/Toast";
 import { BADGES } from "@/lib/gamification";
@@ -283,6 +284,8 @@ export default function ProfilePage() {
           <p className="mt-1 text-[10px] text-faint">longest {profile.longestStreak}</p>
         </div>
       </div>
+
+      <RiskSettingsCard />
 
       <div ref={derivRef}>
         <DerivConnection highlight={highlight} />

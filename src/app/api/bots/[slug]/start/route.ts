@@ -6,6 +6,7 @@ import {
   createRun,
   getAccount,
   getProfile,
+  getRiskSettings,
   getRunByBot,
   listActiveRunsForUser,
   updateProfile,
@@ -14,7 +15,9 @@ import { MAX_ACTIVE_BOTS, RISK_PRESETS, getBot } from "@/lib/bots";
 import { getActiveDerivAccount, getDerivTradingAccount } from "@/lib/deriv/store";
 import { assertAccountEnabled, DerivSafetyError, validateStake } from "@/lib/deriv/safety";
 import { requireDerivConfig, DerivServiceError } from "@/lib/deriv/service";
-import { ensureEngine } from "@/lib/engine";
+import { ensureEngine, practiceBalance } from "@/lib/engine";
+import { hasValidatedComboForBot } from "@/lib/engine-v2/service";
+import { baseStakeFor, HARD_CAPS } from "@/lib/engine-v2/risk";
 import { sendPushToUser } from "@/lib/push";
 
 export const runtime = "nodejs";
@@ -114,12 +117,36 @@ export async function POST(
     );
   }
 
-  const stake =
-    Math.round(bot.stakeBase * RISK_PRESETS[parsed.data.riskTier].stakeMultiplier * 100) / 100;
+  if (requestedAccount?.account_type === "real" && !hasValidatedComboForBot(bot.slug)) {
+    return NextResponse.json(
+      {
+        error: "real_validation_required",
+        message:
+          "Real trading is locked until a demo combo passes 500 trades, beats its random control, and passes out-of-sample validation.",
+      },
+      { status: 409 }
+    );
+  }
+
+  const settings = getRiskSettings(user.id);
+  const balance = requestedAccount?.balance ?? practiceBalance(user.id);
+  const rawStake = baseStakeFor(settings, balance) * RISK_PRESETS[parsed.data.riskTier].stakeMultiplier;
+  const hardCeiling = Math.min(
+    settings.maxStakePerTrade,
+    HARD_CAPS.maxStakePerTrade,
+    balance * HARD_CAPS.maxStakePct
+  );
+  const stake = Math.round(Math.min(rawStake, hardCeiling) * 100) / 100;
+  if (stake < HARD_CAPS.minStake) {
+    return NextResponse.json(
+      { error: "stake_below_minimum", message: `Stake must be at least ${HARD_CAPS.minStake}.` },
+      { status: 409 }
+    );
+  }
 
   if (requestedAccount) {
     try {
-      const config = requireDerivConfig();
+      const config = requireDerivConfig(user.id);
       const check = validateStake({ stake, balance: requestedAccount.balance, config });
       if (!check.ok) {
         return NextResponse.json({ error: "stake_rejected", message: check.reason }, { status: 409 });
@@ -145,16 +172,18 @@ export async function POST(
     userId: user.id,
     kind: "started",
     title: `${bot.name} is on watch`,
-    body: `${bot.symbolLabel} · ${parsed.data.riskTier.toLowerCase()} sizing on ${
+    body: `Shared engine · ${parsed.data.riskTier.toLowerCase()} risk · ${
       requestedAccount
         ? `${requestedAccount.account_type === "real" ? "real" : "demo"} ${requestedAccount.account_id}`
-        : "Somnia simulated practice"
-    }. You can close the app — we'll keep working.`,
+        : "Somnia simulated practice (not live)"
+    }. You can close the app — the engine will keep evaluating markets.`,
     meta: { runId: run.id, botSlug: bot.slug },
   });
   void sendPushToUser(user.id, {
-    title: `${bot.name} is live`,
-    body: "Your bot is trading. Sit back — we'll let you know when it matters.",
+    title: `${bot.name} started`,
+    body: requestedAccount
+      ? `Running on Deriv ${requestedAccount.account_type}. The shared engine will select markets.`
+      : "Running in Somnia practice. Results are simulated, not live.",
     tag: `start-${bot.slug}`,
   });
 

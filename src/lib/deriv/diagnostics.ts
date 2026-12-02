@@ -2,7 +2,7 @@ import dns from "node:dns/promises";
 import { getDerivConfig } from "./config";
 import { DerivRestClient } from "./rest";
 import { getDecryptedDerivToken } from "./service";
-import { getDerivTradingAccount } from "./store";
+import { getDerivConnection, getDerivTradingAccount } from "./store";
 import type { DerivDiagnostic, DerivDiagnosticStep } from "./types";
 import { DerivConnection } from "./ws";
 
@@ -17,16 +17,25 @@ function step(
 
 export async function diagnoseDerivAccount(userId: string, accountId: string): Promise<DerivDiagnostic> {
   const steps: DerivDiagnosticStep[] = [];
+  const storedConnection = getDerivConnection(userId);
   let config;
   try {
-    config = getDerivConfig();
-    steps.push(step("config", true, "Deriv OAuth configuration is present."));
+    config = getDerivConfig({ allowToken: Boolean(storedConnection) });
+    steps.push(
+      step(
+        "config",
+        true,
+        storedConnection?.auth_method === "pat"
+          ? "Deriv API token connection is present."
+          : "Deriv OAuth configuration is present."
+      )
+    );
   } catch {
     steps.push(
       step(
         "config",
         false,
-        "Deriv OAuth is not configured. Add the new App ID and redirect URI to the server environment.",
+        "Deriv is not configured. Add a Deriv App ID or connect an API token.",
         "deriv_not_configured"
       )
     );
@@ -60,9 +69,9 @@ export async function diagnoseDerivAccount(userId: string, accountId: string): P
     const token = getDecryptedDerivToken(userId);
     rest = new DerivRestClient({
       token,
-      appId: config.clientId,
+      appId: storedConnection?.app_id || config.appId,
       apiBase: config.apiBase,
-      includeAppIdHeader: config.includeAppIdHeader,
+      includeAppIdHeader: storedConnection?.auth_method === "pat" || config.includeAppIdHeader,
     });
     const accounts = await rest.listAccounts();
     const found = accounts.find((item) => item.accountId === accountId);

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ChevronRight, Loader2, Lock, RefreshCw, ShieldCheck, Unplug, Wallet } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, KeyRound, Loader2, Lock, RefreshCw, ShieldCheck, Unplug, Wallet } from "lucide-react";
 import { useAppData } from "@/components/app/AppDataProvider";
 import { DerivLockup, DerivLogo } from "@/components/deriv/DerivLogo";
 import { Sheet } from "@/components/ui/Sheet";
@@ -21,6 +21,9 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
   const [enableTarget, setEnableTarget] = useState<string | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [diagnostic, setDiagnostic] = useState<{ accountId: string; result: DerivDiagnostic } | null>(null);
+  const [token, setToken] = useState("");
+  const [tokenBusy, setTokenBusy] = useState(false);
+  const [tokenError, setTokenError] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -56,6 +59,31 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
       await refresh();
       toast.success("Accounts refreshed", "Balances are up to date.");
     } finally { setBusy(null); }
+  };
+
+  const connectToken = async () => {
+    if (!token.trim()) return;
+    setTokenBusy(true);
+    setTokenError(null);
+    try {
+      const response = await fetch("/api/deriv/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: token.trim() }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setTokenError(payload.message ?? "Deriv rejected that token.");
+        return;
+      }
+      setToken("");
+      await refresh();
+      toast.success("Deriv connected", "Demo accounts are ready. Real trading stays off until you opt in.");
+    } catch {
+      setTokenError("Network error. Try again.");
+    } finally {
+      setTokenBusy(false);
+    }
   };
 
   const makeActive = async (accountId: string) => {
@@ -121,14 +149,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
           </span>
         </div>
 
-        {!deriv.configured && !deriv.accounts.length ? (
-          <div className="relative mt-5 rounded-2xl border border-gold/20 bg-gold/[0.04] p-4">
-            <p className="flex items-center gap-2 text-[12px] font-medium text-gold"><AlertTriangle size={14} /> OAuth is not configured</p>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              Register a new OAuth app at developers.deriv.com, then set <span className="text-white">DERIV_CLIENT_ID</span> and <span className="text-white">DERIV_OAUTH_REDIRECT_URI</span>. Legacy App IDs are not used.
-            </p>
-          </div>
-        ) : !deriv.accounts.length ? (
+        {!deriv.accounts.length ? (
           <div className="relative mt-5 rounded-2xl border border-[#ff444f]/15 bg-gradient-to-br from-[#ff444f]/[0.07] via-white/[0.02] to-transparent p-4 sm:p-5">
             <div className="flex items-start gap-3">
               <DerivLockup />
@@ -136,25 +157,77 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
                 <span className="size-1.5 rounded-full bg-white/25" /> Not linked
               </span>
             </div>
-            <p className="mt-3 max-w-[360px] text-[11px] leading-relaxed text-muted">
-              Sign in with Deriv OAuth. We never see your password. Demo accounts are enabled automatically; real trading stays off until you confirm it.
+            <p className="mt-3 max-w-[380px] text-[11px] leading-relaxed text-muted">
+              Paste a Deriv API token to link your account. Demo accounts are enabled automatically;
+              real trading stays off until you confirm it.
             </p>
-            <a href="/api/deriv/oauth/start" className="btn btn-primary mt-4 h-11 w-full text-[12.5px] sm:w-auto sm:px-6">
-              <Wallet size={14} /> Connect with Deriv <ChevronRight size={14} />
-            </a>
-            <p className="mt-3 flex items-center gap-1.5 text-[9px] text-faint"><Lock size={10} /> OAuth 2.0 + PKCE · encrypted token storage</p>
+            <label className="mt-4 block">
+              <span className="mb-1.5 block pl-1 text-[10px] font-medium text-muted">Deriv API token</span>
+              <span className="relative block">
+                <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
+                <input
+                  type="password"
+                  value={token}
+                  onChange={(event) => {
+                    setToken(event.target.value);
+                    setTokenError(null);
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Paste your token"
+                  className="field h-11 pl-9 font-mono text-[11px]"
+                />
+              </span>
+            </label>
+            {tokenError ? (
+              <p className="mt-2 rounded-xl border border-rose/20 bg-rose/[0.07] px-3 py-2 text-[10.5px] leading-relaxed text-rose">
+                {tokenError}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void connectToken()}
+              disabled={tokenBusy || !token.trim()}
+              className="btn btn-primary mt-3 h-11 w-full text-[12.5px] sm:w-auto sm:px-6"
+            >
+              {tokenBusy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
+              {tokenBusy ? "Checking token…" : "Connect with API token"}
+            </button>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[9.5px] text-faint">
+              <span className="flex items-center gap-1.5"><Lock size={10} /> Encrypted at rest</span>
+              <span className="text-white/15">·</span>
+              <a
+                href="https://app.deriv.com/account/api-token"
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2 transition-colors hover:text-white"
+              >
+                Create a token with Read + Trade
+              </a>
+            </div>
+            {deriv.configured ? (
+              <>
+                <div className="my-4 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                  <span className="text-[9px] font-medium uppercase tracking-[0.16em] text-faint">or</span>
+                  <span className="h-px flex-1 bg-white/[0.07]" />
+                </div>
+                <a href="/api/deriv/oauth/start" className="btn btn-ghost h-10 w-full text-[11.5px] sm:w-auto sm:px-5">
+                  <Wallet size={13} /> Connect with Deriv OAuth <ChevronRight size={13} />
+                </a>
+              </>
+            ) : null}
           </div>
         ) : (
           <div className="relative mt-5 space-y-2.5">
-            {!deriv.configured ? (
-              <div className="rounded-xl border border-gold/20 bg-gold/[0.04] px-3 py-2.5 text-[10.5px] leading-relaxed text-gold/90">
-                OAuth configuration is missing. Existing accounts still work, but reconnect is unavailable until the server env is set.
-              </div>
-            ) : null}
             {deriv.status !== "connected" ? (
               <div className="rounded-xl border border-gold/20 bg-gold/[0.04] px-3 py-2.5 text-[10.5px] text-gold/90">
                 {deriv.status === "reconnect_required" ? "Your Deriv session expired. Reconnect to keep trading." : deriv.lastError || "This connection needs attention."}
-                <a href="/api/deriv/oauth/start" className="ml-2 font-semibold underline underline-offset-2">Reconnect</a>
+                {deriv.authMethod === "pat" ? (
+                  <button type="button" onClick={() => setDisconnectOpen(true)} className="ml-2 font-semibold underline underline-offset-2">Replace token</button>
+                ) : (
+                  <a href="/api/deriv/oauth/start" className="ml-2 font-semibold underline underline-offset-2">Reconnect</a>
+                )}
               </div>
             ) : null}
             {deriv.globalKillSwitch ? (
@@ -224,7 +297,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
             })}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <p className="flex items-center gap-1.5 text-[9.5px] text-faint"><ShieldCheck size={11} /> OAuth token encrypted · no withdrawal access</p>
+              <p className="flex items-center gap-1.5 text-[9.5px] text-faint"><ShieldCheck size={11} /> Deriv token encrypted · no withdrawal access</p>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => void sync()} disabled={busy === "sync"} className="inline-flex items-center gap-1 text-[10px] text-faint transition-colors hover:text-white disabled:opacity-40">
                   <RefreshCw size={11} className={busy === "sync" ? "animate-spin" : ""} /> Sync

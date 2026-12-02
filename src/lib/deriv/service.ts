@@ -1,13 +1,14 @@
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import { addNotification, getProfile, listRuns, stopRun } from "@/lib/db";
 import { getDerivConfig, isDerivConfigured, type DerivConfig } from "./config";
-import { DerivRestClient } from "./rest";
+import { DerivRestClient, DerivRestError } from "./rest";
 import {
   deleteDerivConnection,
   getDerivConnection,
   getDerivTradingAccount,
   listDerivTradingAccounts,
   markDerivConnectionStatus,
+  saveDerivConnection,
   setActiveDerivAccount,
   setDerivTradingAccountEnabled,
   setDerivTradingAccountStatus,
@@ -27,13 +28,13 @@ export class DerivServiceError extends Error {
   }
 }
 
-export function requireDerivConfig(): DerivConfig {
+export function requireDerivConfig(userId?: string): DerivConfig {
   try {
-    return getDerivConfig();
+    return getDerivConfig({ allowToken: Boolean(userId) });
   } catch {
     throw new DerivServiceError(
       "deriv_not_configured",
-      "Deriv OAuth is not configured yet. Add the new App ID and redirect URI to the server environment."
+      "Deriv is not configured yet. Add a Deriv App ID to the server environment."
     );
   }
 }
@@ -62,19 +63,18 @@ export function getDecryptedDerivToken(userId: string) {
 }
 
 export function restForUser(userId: string) {
-  const config = requireDerivConfig();
+  const connection = getDerivConnection(userId);
+  const config = requireDerivConfig(userId);
   const token = getDecryptedDerivToken(userId);
   return new DerivRestClient({
     token,
-    appId: config.clientId,
+    appId: connection?.app_id || config.appId,
     apiBase: config.apiBase,
-    includeAppIdHeader: config.includeAppIdHeader,
+    includeAppIdHeader: connection?.auth_method === "pat" || config.includeAppIdHeader,
   });
 }
 
-export async function syncDerivAccounts(userId: string) {
-  const rest = restForUser(userId);
-  const accounts = await rest.listAccounts();
+function storeDerivAccounts(userId: string, accounts: DerivTradingAccount[]) {
   const seen = new Set<string>();
   for (const account of accounts) {
     seen.add(account.accountId);
@@ -101,6 +101,81 @@ export async function syncDerivAccounts(userId: string) {
     const firstDemo = enabledLocal.find((account) => account.account_type === "demo");
     setActiveDerivAccount(userId, firstDemo?.account_id ?? enabledLocal[0]?.account_id ?? null);
   }
+}
+
+export async function syncDerivAccounts(userId: string) {
+  const rest = restForUser(userId);
+  const accounts = await rest.listAccounts();
+  storeDerivAccounts(userId, accounts);
+  return accounts;
+}
+
+export async function connectApiToken(input: { userId: string; token: string }) {
+  const config = getDerivConfig({ allowToken: true });
+  const token = input.token.trim();
+  if (!token) {
+    throw new DerivServiceError("token_required", "Paste a Deriv API token to connect.");
+  }
+
+  const rest = new DerivRestClient({
+    token,
+    appId: config.appId,
+    apiBase: config.apiBase,
+    includeAppIdHeader: true,
+  });
+
+  let accounts: DerivTradingAccount[];
+  try {
+    accounts = await rest.listAccounts();
+  } catch (error) {
+    if (error instanceof DerivRestError) {
+      if (error.status === 401 || error.code === "deriv_reconnect_required") {
+        throw new DerivServiceError(
+          "invalid_token",
+          "Deriv rejected that API token. Check that it is active and has the trade scope."
+        );
+      }
+      if (error.status === 403) {
+        throw new DerivServiceError(
+          "token_scope_missing",
+          "That token is missing the trade permission. Create a new token with Read and Trade enabled."
+        );
+      }
+      if (error.code === "deriv_unreachable") {
+        throw new DerivServiceError(
+          "deriv_unreachable",
+          "We couldn't reach Deriv. Check the server connection and try again."
+        );
+      }
+    }
+    throw new DerivServiceError("deriv_connect_failed", "Deriv could not validate that token. Try again.");
+  }
+
+  if (!accounts.length) {
+    throw new DerivServiceError(
+      "no_trading_account",
+      "That token has no Deriv Options account. Create a demo account on Deriv and try again."
+    );
+  }
+
+  saveDerivConnection({
+    userId: input.userId,
+    tokenCipher: encryptSecret(token),
+    expiresAt: Date.now() + 10 * 365 * 86_400_000,
+    scopes: "trade",
+    appId: config.appId,
+    authMethod: "pat",
+  });
+  storeDerivAccounts(input.userId, accounts);
+
+  addNotification({
+    userId: input.userId,
+    kind: "started",
+    title: "Deriv connected",
+    body: `Linked ${accounts.length} account${accounts.length === 1 ? "" : "s"}. Demo trading is enabled; real trading stays off until you opt in.`,
+    meta: { accounts: accounts.map((account) => account.accountId) },
+  });
+
   return accounts;
 }
 
@@ -112,25 +187,26 @@ export async function connectOAuthResult(input: {
 }) {
   const config = requireDerivConfig();
   const expiresAt = Date.now() + Math.max(60, input.expiresIn) * 1000;
-  const { saveDerivConnection } = await import("./store");
   saveDerivConnection({
     userId: input.userId,
     tokenCipher: encryptSecret(input.token),
     expiresAt,
     scopes: input.scope ?? config.scopes,
-    appId: config.clientId,
+    appId: config.appId,
+    authMethod: "oauth",
   });
   await syncDerivAccounts(input.userId);
 }
 
 export function connectionForAccount(userId: string, accountId: string) {
-  const config = requireDerivConfig();
+  const stored = getDerivConnection(userId);
+  const config = requireDerivConfig(userId);
   const token = getDecryptedDerivToken(userId);
   const rest = new DerivRestClient({
     token,
-    appId: config.clientId,
+    appId: stored?.app_id || config.appId,
     apiBase: config.apiBase,
-    includeAppIdHeader: config.includeAppIdHeader,
+    includeAppIdHeader: stored?.auth_method === "pat" || config.includeAppIdHeader,
   });
   const manager: DerivConnectionManager = derivConnectionManager();
   const connection = manager.get({

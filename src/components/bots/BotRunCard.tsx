@@ -38,10 +38,10 @@ export function BotRunCard({ run, className }: { run: RunDTO; className?: string
             {running ? <span className="live-dot !size-1.5" /> : null}
           </div>
           <p className="mt-0.5 truncate text-[11.5px] text-muted">
-            {bot.symbolLabel} ·{" "}
+            {run.marketLabel || bot.symbolLabel} ·{" "}
             {run.executionMode === "deriv"
               ? `Deriv ${run.derivAccountType === "real" ? "real" : "demo"}`
-              : "Simulated"}
+              : "Simulated practice"}
           </p>
         </div>
         <div className="text-right">

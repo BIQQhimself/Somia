@@ -92,3 +92,13 @@ export function currencySymbol(currency = "USD") {
     return "$";
   }
 }
+
+export function environmentLabel(
+  environment: "practice" | "demo" | "real" | "control" | null | undefined,
+  broker?: "simulated" | "deriv" | null
+) {
+  if (environment === "real") return "Real";
+  if (environment === "demo") return "Deriv demo";
+  if (environment === "control") return "Control";
+  return broker === "deriv" ? "Deriv demo" : "Practice";
+}

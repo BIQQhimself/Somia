@@ -25,7 +25,7 @@ import { BADGES } from "@/lib/gamification";
 import { BadgeIcon } from "@/components/ui/BadgeIcon";
 import { BOTS, getBot, type BotDefinition } from "@/lib/bots";
 import type { DashboardData } from "@/lib/types";
-import { cn, greeting, money, timeAgo } from "@/lib/utils";
+import { cn, environmentLabel, greeting, money, timeAgo } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { data } = useAppData();
@@ -252,7 +252,8 @@ export default function DashboardPage() {
                         {trade.botName} · {trade.direction}
                       </p>
                       <p className="mt-0.5 text-[10.5px] text-faint">
-                        {trade.symbol} · {trade.closedAt ? timeAgo(trade.closedAt) : "just now"}
+                        {trade.marketLabel ?? trade.symbol} · {environmentLabel(trade.environment, trade.broker)} ·{" "}
+                        {trade.closedAt ? timeAgo(trade.closedAt) : "just now"}
                       </p>
                       <p className="mt-0.5 truncate text-[9.5px] text-faint">
                         {trade.exitReason ?? trade.entryReason ?? (trade.outcome === "win" ? "Closed in profit." : "Closed with a controlled loss.")}

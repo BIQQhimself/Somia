@@ -2,6 +2,7 @@ import "server-only";
 import {
   getAccount,
   getProfile,
+  getRiskSettings,
   listNotifications,
   listOpenTradesForRun,
   listRecentTrades,
@@ -90,10 +91,12 @@ export function buildDashboard(user: { id: string; name: string; email: string }
 
   const quotes: Record<string, { quote: number; epoch: number; digit: number; source: string }> = {};
   for (const run of activeRuns) {
-    const bot = getBot(run.bot_slug);
-    if (!bot || quotes[bot.symbol]) continue;
-    const tick = marketFeed().last(bot.symbol);
-    if (tick) quotes[bot.symbol] = { ...tick, source: marketFeed().status().source };
+    const open = listOpenTradesForRun(run.id)[0];
+    const last = trades.find((trade) => trade.run_id === run.id);
+    const symbol = open?.symbol ?? last?.symbol ?? getBot(run.bot_slug)?.symbol;
+    if (!symbol || quotes[symbol]) continue;
+    const tick = marketFeed().last(symbol);
+    if (tick) quotes[symbol] = { ...tick, source: marketFeed().status().source };
   }
 
   return {
@@ -109,6 +112,7 @@ export function buildDashboard(user: { id: string; name: string; email: string }
       longestStreak: profile?.longest_streak ?? 0,
       badges: JSON.parse(profile?.badges || "[]") as string[],
       notifyPush: Boolean(profile?.notify_push),
+      riskSettings: getRiskSettings(user.id),
     },
     account: account ? toAccountDTO(account) : null,
     deriv,
@@ -129,6 +133,7 @@ export function buildDashboard(user: { id: string; name: string; email: string }
       const bot = getBot(run.bot_slug);
       const equity = parseEquity(run.equity);
       const openTrade = run.status === "running" ? listOpenTradesForRun(run.id)[0] ?? null : null;
+      const lastTrade = trades.find((trade) => trade.run_id === run.id);
       const wins = run.wins;
       const losses = run.losses;
       return {
@@ -155,8 +160,14 @@ export function buildDashboard(user: { id: string; name: string; email: string }
         startedAt: run.started_at,
         lastTradeAt: run.last_trade_at,
         nextTradeIn: Math.max(0, Math.round((run.next_trade_at - Date.now()) / 1000)),
-        symbol: bot?.symbol ?? "",
-        quote: bot ? quotes[bot.symbol] ?? null : null,
+        symbol: openTrade?.symbol ?? lastTrade?.symbol ?? bot?.symbol ?? "",
+        marketLabel:
+          openTrade?.market_label ?? lastTrade?.market_label ?? bot?.symbolLabel ?? "",
+        contractType: openTrade?.contract_type ?? lastTrade?.contract_type ?? null,
+        quote: (() => {
+          const symbol = openTrade?.symbol ?? lastTrade?.symbol ?? bot?.symbol;
+          return symbol ? quotes[symbol] ?? null : null;
+        })(),
         openTrade: openTrade
           ? {
               direction: openTrade.direction,
@@ -194,6 +205,14 @@ export function buildDashboard(user: { id: string; name: string; email: string }
         broker: trade.broker,
         accountId: trade.account_id,
         contractId: trade.contract_id,
+        marketLabel: trade.market_label,
+        contractType: trade.contract_type,
+        expectedWinProb: trade.expected_win_prob,
+        expectedPayout: trade.expected_payout,
+        expectedEv: trade.expected_ev,
+        actualEv: trade.actual_ev,
+        environment: trade.environment,
+        comboKey: trade.combo_key,
         closedAt: trade.closed_at,
       };
     }),

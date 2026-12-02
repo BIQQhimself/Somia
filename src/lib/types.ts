@@ -26,6 +26,8 @@ export type RunDTO = {
   lastTradeAt: number | null;
   nextTradeIn: number;
   symbol: string;
+  marketLabel: string;
+  contractType: string | null;
   quote: { quote: number; epoch: number; digit: number; source: string } | null;
   openTrade: {
     direction: string;
@@ -77,6 +79,14 @@ export type DashboardData = {
     longestStreak: number;
     badges: string[];
     notifyPush: boolean;
+    riskSettings: {
+      stakeMode: "fixed" | "percent";
+      stakeValue: number;
+      dailyLossLimitPct: number;
+      maxStakePerTrade: number;
+      maxConcurrentTrades: number;
+      maxExposurePct: number;
+    };
   };
   account: AccountDTO | null;
   deriv: DerivConnectionDTO;
@@ -122,5 +132,13 @@ export type TradeDTO = {
   broker: "simulated" | "deriv";
   accountId: string | null;
   contractId: number | null;
+  marketLabel: string | null;
+  contractType: string | null;
+  expectedWinProb: number | null;
+  expectedPayout: number | null;
+  expectedEv: number | null;
+  actualEv: number | null;
+  environment: "practice" | "demo" | "real" | "control";
+  comboKey: string | null;
   closedAt: number | null;
 };

@@ -15,6 +15,7 @@ export type DerivAccountDTO = {
 
 export type DerivConnectionDTO = {
   configured: boolean;
+  authMethod: "oauth" | "pat" | null;
   status: "connected" | "reconnect_required" | "revoked" | "error" | "none";
   expiresAt: number | null;
   scopes: string | null;
@@ -39,8 +40,8 @@ export function toDerivAccountDTO(row: DerivTradingAccountRow): DerivAccountDTO 
 }
 
 export function buildDerivDTO(userId: string): DerivConnectionDTO {
-  const configured = isDerivConfigured();
   const connection = getDerivConnection(userId);
+  const configured = isDerivConfigured() || Boolean(connection);
   const accounts = listDerivTradingAccounts(userId).map(toDerivAccountDTO);
   const activeAccountId = getActiveDerivAccount(userId)?.account_id ?? null;
   let status: DerivConnectionDTO["status"] = "none";
@@ -52,12 +53,13 @@ export function buildDerivDTO(userId: string): DerivConnectionDTO {
   }
   let globalKillSwitch = false;
   try {
-    globalKillSwitch = getDerivConfig().globalKillSwitch;
+    globalKillSwitch = getDerivConfig({ allowToken: true }).globalKillSwitch;
   } catch {
     globalKillSwitch = false;
   }
   return {
     configured,
+    authMethod: connection?.auth_method ?? null,
     status,
     expiresAt: connection?.expires_at ?? null,
     scopes: connection?.scopes ?? null,

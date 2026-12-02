@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { currentUser, isSameOrigin } from "@/lib/auth";
-import { getProfile, listRuns, updateProfile } from "@/lib/db";
+import { getAccount, getProfile, listRuns, setPracticeAccountBalance, updateProfile } from "@/lib/db";
+import { createPracticeAccount } from "@/lib/account";
 
 export const runtime = "nodejs";
 
@@ -36,6 +37,10 @@ export async function POST(request: Request) {
     capital: parsed.data.capital,
     ...(hasHistory ? {} : { starting_balance: parsed.data.capital }),
   });
+  if (!hasHistory) {
+    if (getAccount(user.id)) setPracticeAccountBalance(user.id, parsed.data.capital);
+    else createPracticeAccount(user.id, parsed.data.capital);
+  }
 
   return NextResponse.json({ ok: true });
 }

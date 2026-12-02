@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DerivRestClient, DerivRestError } from "../src/lib/deriv/rest";
+import { DerivRestClient } from "../src/lib/deriv/rest";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

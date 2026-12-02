@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clientKey, hashPassword, isSameOrigin, rateLimit, startSession } from "@/lib/auth";
+import { createPracticeAccount } from "@/lib/account";
 import { addNotification, createUser, findUserByEmail } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -48,11 +49,12 @@ export async function POST(request: Request) {
     passwordHash: await hashPassword(password),
     capital: 1000,
   });
+  createPracticeAccount(userId, 1000);
   addNotification({
     userId,
     kind: "welcome",
     title: "Welcome to Somnia",
-    body: "Your personal night shift is ready. Connect Deriv, pick a bot and let it work.",
+    body: "Your practice account is ready. Pick a bot and let it work — or connect Deriv to trade on demo or real.",
   });
   await startSession(userId);
 

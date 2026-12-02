@@ -62,10 +62,17 @@ export function StartBotSheet({
     setAccountId(preferred);
   }, [data, accountId, enabledLinked, options]);
 
-  const stake = useMemo(
-    () => (bot ? Math.round(bot.stakeBase * RISK_PRESETS[risk].stakeMultiplier * 100) / 100 : 0),
-    [bot, risk]
-  );
+  const stake = useMemo(() => {
+    if (!bot) return 0;
+    const settings = data?.profile.riskSettings;
+    if (!settings) return bot.stakeBase;
+    const raw =
+      settings.stakeMode === "percent"
+        ? (data?.stats.balance ?? 1000) * settings.stakeValue
+        : settings.stakeValue;
+    const sized = raw * RISK_PRESETS[risk].stakeMultiplier;
+    return Math.round(Math.min(sized, settings.maxStakePerTrade, (data?.stats.balance ?? 1000) * 0.05) * 100) / 100;
+  }, [bot, data?.profile.riskSettings, data?.stats.balance, risk]);
 
   if (!bot) return null;
 
@@ -139,10 +146,10 @@ export function StartBotSheet({
           <p className="flex items-start gap-1.5 text-center text-[10.5px] leading-relaxed text-faint">
             <Info size={12} className="mt-0.5 shrink-0" />
             {isReal
-              ? "Real-money execution on Deriv. Risk Guard and per-account limits apply. Stop anytime."
+              ? "Real money is blocked until a demo combo passes the 500-trade gate, beats its random control, and passes out-of-sample validation."
               : selected?.type === "demo"
-                ? "Live contracts on your Deriv demo account. No real money is used."
-                : "Simulated execution using Deriv market data. You can stop the bot at any time."}
+                ? "Demo contracts on Deriv. The shared engine selects the market and contract; no real money is used."
+                : "Simulated practice on Deriv market data, not live trading. Results are simulated."}
           </p>
         </div>
       }
@@ -160,8 +167,8 @@ export function StartBotSheet({
             </p>
           </div>
           <div className="text-right">
-            <p className="num text-[17px] font-semibold text-mint">+{bot.modeled30d}%</p>
-            <p className="text-[10px] text-faint">30-day model</p>
+            <p className="text-[11px] font-semibold text-mint">Shared engine</p>
+            <p className="text-[10px] text-faint">demo validation required</p>
           </div>
         </div>
 
@@ -214,7 +221,7 @@ export function StartBotSheet({
                 className="w-full rounded-2xl border border-[#ff444f]/25 bg-[#ff444f]/[0.06] p-4 text-left"
               >
                 <p className="text-[12.5px] font-medium text-white">Connect Deriv to trade</p>
-                <p className="mt-0.5 text-[10.5px] text-muted">OAuth takes a few seconds. Demo is enabled by default.</p>
+                <p className="mt-0.5 text-[10.5px] text-muted">Paste an API token in a few seconds. Demo is enabled by default.</p>
               </button>
             )}
           </div>
@@ -243,7 +250,6 @@ export function StartBotSheet({
             {OPTIONS.map((option) => {
               const preset = RISK_PRESETS[option];
               const selected = risk === option;
-              const optionStake = Math.round(bot.stakeBase * preset.stakeMultiplier * 100) / 100;
               return (
                 <button
                   key={option}
@@ -268,7 +274,7 @@ export function StartBotSheet({
                     <span className="block text-[13px] font-medium text-white">{preset.label}</span>
                     <span className="mt-0.5 block text-[10.5px] text-muted">{preset.description}</span>
                   </span>
-                  <span className="num text-[12.5px] text-white">{money(optionStake, currency)}</span>
+                  <span className="text-[10px] text-faint">server-capped</span>
                 </button>
               );
             })}
