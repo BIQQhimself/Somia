@@ -1,0 +1,178 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { currentUser, isSameOrigin } from "@/lib/auth";
+import {
+  addNotification,
+  createRun,
+  getAccount,
+  getProfile,
+  getRunByBot,
+  listActiveRunsForUser,
+  updateProfile,
+} from "@/lib/db";
+import { MAX_ACTIVE_BOTS, RISK_PRESETS, getBot } from "@/lib/bots";
+import { getActiveDerivAccount, getDerivTradingAccount } from "@/lib/deriv/store";
+import { assertAccountEnabled, DerivSafetyError, validateStake } from "@/lib/deriv/safety";
+import { requireDerivConfig, DerivServiceError } from "@/lib/deriv/service";
+import { ensureEngine } from "@/lib/engine";
+import { sendPushToUser } from "@/lib/push";
+
+export const runtime = "nodejs";
+
+const schema = z.object({
+  riskTier: z.enum(["Conservative", "Balanced", "Bold"]).default("Balanced"),
+  accountId: z.string().trim().max(80).optional(),
+  confirmReal: z.boolean().optional(),
+});
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ slug: string }> }
+) {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  }
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const { slug } = await context.params;
+  const bot = getBot(slug);
+  if (!bot) return NextResponse.json({ error: "Unknown bot" }, { status: 404 });
+
+  const parsed = schema.safeParse(await request.json().catch(() => ({})));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Choose a valid risk level." }, { status: 400 });
+  }
+
+  const profile = getProfile(user.id);
+  if (!profile?.onboarded) {
+    return NextResponse.json(
+      { error: "onboarding_required", message: "Answer four quick questions first." },
+      { status: 409 }
+    );
+  }
+
+  const requestedAccount =
+    parsed.data.accountId && parsed.data.accountId !== "simulated"
+      ? getDerivTradingAccount(user.id, parsed.data.accountId)
+      : parsed.data.accountId
+        ? undefined
+        : getActiveDerivAccount(user.id);
+  const localPractice = getAccount(user.id);
+
+  if (parsed.data.accountId && parsed.data.accountId !== "simulated" && !requestedAccount) {
+    return NextResponse.json({ error: "account_missing", message: "That Deriv account is no longer linked." }, { status: 404 });
+  }
+
+  if (requestedAccount) {
+    try {
+      assertAccountEnabled({
+        enabled: Boolean(requestedAccount.enabled),
+        accountType: requestedAccount.account_type,
+        realOptInAt: requestedAccount.real_opt_in_at,
+      });
+    } catch (error) {
+      if (error instanceof DerivSafetyError) {
+        return NextResponse.json({ error: error.code, message: error.safeMessage }, { status: 409 });
+      }
+      throw error;
+    }
+    if (requestedAccount.account_type === "real" && !parsed.data.confirmReal) {
+      return NextResponse.json(
+        {
+          error: "real_confirmation_required",
+          message: "Confirm real-money trading before starting this bot.",
+        },
+        { status: 409 }
+      );
+    }
+  } else if (!localPractice) {
+    return NextResponse.json(
+      {
+        error: "deriv_required",
+        message: "Connect Deriv before starting a bot.",
+      },
+      { status: 409 }
+    );
+  }
+
+  const active = listActiveRunsForUser(user.id);
+  if (active.length >= MAX_ACTIVE_BOTS) {
+    return NextResponse.json(
+      {
+        error: "limit_reached",
+        message: `You're running ${MAX_ACTIVE_BOTS} bots — the maximum. Stop one to start another.`,
+      },
+      { status: 409 }
+    );
+  }
+
+  if (getRunByBot(user.id, bot.slug)) {
+    return NextResponse.json(
+      { error: "already_running", message: `${bot.name} is already running.` },
+      { status: 409 }
+    );
+  }
+
+  const stake =
+    Math.round(bot.stakeBase * RISK_PRESETS[parsed.data.riskTier].stakeMultiplier * 100) / 100;
+
+  if (requestedAccount) {
+    try {
+      const config = requireDerivConfig();
+      const check = validateStake({ stake, balance: requestedAccount.balance, config });
+      if (!check.ok) {
+        return NextResponse.json({ error: "stake_rejected", message: check.reason }, { status: 409 });
+      }
+    } catch (error) {
+      if (error instanceof DerivServiceError) {
+        return NextResponse.json({ error: error.code, message: error.safeMessage }, { status: 409 });
+      }
+      throw error;
+    }
+  }
+
+  const run = createRun({
+    userId: user.id,
+    botSlug: bot.slug,
+    riskTier: parsed.data.riskTier,
+    stake,
+    executionMode: requestedAccount ? "deriv" : "simulated",
+    derivAccountId: requestedAccount?.account_id ?? null,
+  });
+
+  addNotification({
+    userId: user.id,
+    kind: "started",
+    title: `${bot.name} is on watch`,
+    body: `${bot.symbolLabel} · ${parsed.data.riskTier.toLowerCase()} sizing on ${
+      requestedAccount
+        ? `${requestedAccount.account_type === "real" ? "real" : "demo"} ${requestedAccount.account_id}`
+        : "Somnia simulated practice"
+    }. You can close the app — we'll keep working.`,
+    meta: { runId: run.id, botSlug: bot.slug },
+  });
+  void sendPushToUser(user.id, {
+    title: `${bot.name} is live`,
+    body: "Your bot is trading. Sit back — we'll let you know when it matters.",
+    tag: `start-${bot.slug}`,
+  });
+
+  if (active.length + 1 >= MAX_ACTIVE_BOTS) {
+    const badges: string[] = JSON.parse(profile.badges || "[]");
+    if (!badges.includes("full_house")) {
+      badges.push("full_house");
+      updateProfile(user.id, { badges: JSON.stringify(badges) });
+      addNotification({
+        userId: user.id,
+        kind: "badge",
+        title: "Badge unlocked · Full House",
+        body: "All five bots are working the night shift. Maximum coverage.",
+        meta: { badgeId: "full_house" },
+      });
+    }
+  }
+
+  ensureEngine();
+  return NextResponse.json({ ok: true, runId: run.id, stake });
+}

@@ -1,0 +1,99 @@
+# Somnia
+
+**Your money works the night shift.**
+
+Somnia is a mobile-first, installable trading-bot experience built for Deriv. Five hand-tuned bots run on synthetic indices around the clock, with automatic risk reduction, live charts, and a calm "while you slept" dashboard.
+
+> Demo trading is the default. Real-money execution is opt-in after connecting a Deriv account with OAuth. Trading carries risk; never invest money you cannot afford to lose. Modeled performance is illustrative, not a forecast or financial advice.
+
+## Stack
+
+- Next.js 15 (App Router) + React 19 + TypeScript
+- Tailwind CSS v4 + Framer Motion
+- TradingView Lightweight Charts for live prices
+- SQLite via Node's built-in `node:sqlite` (Node 22+) for local persistence
+- Web Push (VAPID) + a custom service worker for installable PWA support
+
+## Getting started
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run build
+npm run start
+```
+
+A demo account is one tap away from the login screen. Local data lives in `.data/` (ignored by git). Delete that directory to reset all accounts, bots, and settings.
+
+## Environment
+
+Demo mode works without Deriv credentials. Live execution needs a configured Deriv OAuth app.
+
+Copy `.env.example` to `.env.local` and set the Deriv OAuth values. The full list lives in `.env.example`.
+
+| Variable | Purpose |
+| --- | --- |
+| `DERIV_CLIENT_ID` | App ID from a new Deriv OAuth app. Legacy App IDs are not supported. |
+| `DERIV_OAUTH_REDIRECT_URI` | Must exactly match the redirect URL registered on Deriv. Use `/api/deriv/oauth/callback`. |
+| `DERIV_OAUTH_CLIENT_SECRET` | Only for a confidential client. Public PKCE clients leave it blank. |
+| `DERIV_SCOPES` | Defaults to `trade`. Do not request withdrawal or payment scopes. |
+| `DERIV_GLOBAL_KILL_SWITCH` | `1` blocks every live order without stopping the UI. |
+| `DERIV_MIN_STAKE`, `DERIV_MAX_STAKE`, `DERIV_MAX_STAKE_PCT` | Server-side live stake limits. Defaults: `0.35`, `50`, `0.05`. |
+| `SOMNIA_PUBLIC_ORIGIN` | Public HTTPS origin used in OAuth redirects. |
+| `TOKEN_ENCRYPTION_KEY` | Key used to encrypt OAuth tokens. Falls back to a generated local key in `.data/enc.key`. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push keys and contact. Generated locally when omitted. |
+| `SOMNIA_DB_PATH` | Override the SQLite database path. |
+
+For production, set `TOKEN_ENCRYPTION_KEY`, `SOMNIA_PUBLIC_ORIGIN`, and stable VAPID keys so tokens, redirects, and push subscriptions survive restarts.
+
+### Connect Deriv
+
+1. Create an OAuth application at <https://developers.deriv.com/dashboard>.
+2. Register `https://YOUR_HOST/api/deriv/oauth/callback` as a redirect URL.
+3. Request the `trade` scope.
+4. Put the App ID and redirect URL in `.env.local`, restart the server, then open **Profile → Deriv accounts → Connect**.
+5. Choose a demo or real account. Demo accounts are enabled immediately. Real accounts require the typed confirmation and remain off until enabled.
+
+OAuth access tokens last as long as Deriv's `expires_in` (currently 30 days). Deriv does not issue refresh tokens, so Somnia marks the connection as needing reconnect when the token expires or a call returns `401`.
+
+## What is inside
+
+- **Auth** — email/password signup, login, demo access, 30-day HTTP-only cookie sessions, bcrypt hashing, and login rate limits.
+- **Deriv connection** — OAuth 2.0 Authorization Code + PKCE, AES-256-GCM encryption at rest, demo and real account discovery, explicit real-money opt-in, reconnect guidance, and one-tap disconnect.
+- **Broker execution** — demo and live contracts use Deriv's WebSocket trading API with an OTP per account. Server-side stake caps, fresh balance checks, a global kill switch, duplicate-order protection, and auto-stop after repeated broker failures.
+- **Five bots** — Aurora, Pulse, Nova, Ember, and Zen, each with its own market, strategy, risk profile, and copy. Maximum of five active bots.
+- **Beginner onboarding** — four questions shown only before the first bot starts. Answers tune position sizing and Risk Guard.
+- **Risk Guard** — when a run enters drawdown it cuts position size to 70%, then 45%, then pauses the bot and explains why in a notification. It applies to both simulated and live runs.
+- **Live experience** — SSE tick feed, premium price charts, portfolio curve, activity history, in-app notifications, streaks, and trophy badges.
+- **PWA** — manifest, generated maskable icons, offline page, service worker caching, installable iPhone support, push notifications.
+
+## Project map
+
+```
+src/app/                 routes, API handlers, manifest, service worker
+src/components/app/      app shell, header, tab bar, notification sheet
+src/components/charts/   portfolio + live TradingView-style charts
+src/components/bots/     bot controls and start sheet
+src/lib/                 auth, db, engine, Deriv client, market feed, risk logic
+public/icons/            app icons, favicon, Apple touch icon
+.data/                   local SQLite database and encryption key (ignored)
+```
+
+## Security notes
+
+- Deriv OAuth tokens are encrypted with AES-256-GCM and never returned to the client or logged.
+- Somnia requests only `trade`; it never asks for withdrawal or payment scopes.
+- Real accounts stay disabled until an explicit typed confirmation. Every live order re-checks the account state, the global kill switch, a fresh Deriv balance, and server-side stake caps.
+- Live execution auto-stops after three consecutive broker failures and sends a notification. Disconnecting Deriv stops live bots and leaves open contracts to settle on Deriv.
+- Passwords use bcrypt; sessions are random server-side tokens in HTTP-only, SameSite=Lax cookies.
+- All mutating API routes validate same-origin requests. Auth, signup, and demo routes are rate limited.
+- Security headers include `X-Content-Type-Options`, `X-Frame-Options: DENY`, a referrer policy, and a restrictive permissions policy.
+- The market stream and all user data endpoints require an authenticated session.
+
+## Tests
+
+```bash
+npm test
+```
+
+The suite covers PKCE/OAuth helpers, REST headers and error handling, stake/opt-in/kill-switch safety, WebSocket reconnects, and Deriv persistence.

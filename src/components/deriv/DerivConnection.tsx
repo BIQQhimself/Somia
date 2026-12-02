@@ -1,0 +1,279 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Check, ChevronRight, Loader2, Lock, RefreshCw, ShieldCheck, Unplug, Wallet } from "lucide-react";
+import { useAppData } from "@/components/app/AppDataProvider";
+import { DerivLockup, DerivLogo } from "@/components/deriv/DerivLogo";
+import { Sheet } from "@/components/ui/Sheet";
+import { useToast } from "@/components/ui/Toast";
+import { cn, money } from "@/lib/utils";
+import type { DerivDiagnostic } from "@/lib/deriv/types";
+
+const REAL_PHRASE = "ENABLE REAL TRADING";
+
+export function DerivConnection({ highlight }: { highlight?: boolean }) {
+  const { data, refresh, disconnectDeriv } = useAppData();
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [enableTarget, setEnableTarget] = useState<string | null>(null);
+  const [confirmText, setConfirmText] = useState("");
+  const [diagnostic, setDiagnostic] = useState<{ accountId: string; result: DerivDiagnostic } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("deriv") === "connected") {
+      toast.success("Deriv connected", "Demo trading is enabled. Real trading stays off until you confirm.");
+      void refresh();
+      router.replace("/app/profile");
+    } else if (params.get("deriv") === "not_configured") {
+      toast.error("Deriv OAuth not configured", "Add the new App ID and redirect URI on the server.");
+      router.replace("/app/profile");
+    } else if (params.get("deriv_error")) {
+      toast.error("Deriv connection didn't finish", "Nothing changed. Try connecting again.");
+      router.replace("/app/profile");
+    }
+  }, [refresh, router, toast]);
+
+  if (!data) return null;
+  const deriv = data.deriv;
+  const active = deriv.accounts.find((account) => account.accountId === deriv.activeAccountId) ?? null;
+  const statusLabel =
+    deriv.status === "connected" ? "Connected" :
+    deriv.status === "reconnect_required" ? "Reconnect needed" :
+    deriv.status === "revoked" ? "Revoked" :
+    deriv.status === "error" ? "Needs attention" : "Not connected";
+
+  const sync = async () => {
+    setBusy("sync");
+    try {
+      const response = await fetch("/api/deriv/accounts/sync", { method: "POST", body: "{}" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) return toast.error(payload.message ?? "Couldn't refresh accounts");
+      await refresh();
+      toast.success("Accounts refreshed", "Balances are up to date.");
+    } finally { setBusy(null); }
+  };
+
+  const makeActive = async (accountId: string) => {
+    setBusy(`active:${accountId}`);
+    try {
+      const response = await fetch(`/api/deriv/accounts/${encodeURIComponent(accountId)}/active`, { method: "POST", body: "{}" });
+      if (!response.ok) return toast.error("Couldn't select that account");
+      await refresh();
+      toast.success("Account selected", "New bots use this account by default.");
+    } finally { setBusy(null); }
+  };
+
+  const toggleAccount = async (accountId: string, enabled: boolean, confirm?: string) => {
+    setBusy(`enable:${accountId}`);
+    try {
+      const response = await fetch(`/api/deriv/accounts/${encodeURIComponent(accountId)}/enable`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled, confirm }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) { toast.error(payload.message ?? "Couldn't update this account"); return false; }
+      await refresh();
+      toast.success(enabled ? "Trading enabled" : "Trading paused", enabled ? "This account is available to bots." : "Existing positions still settle on Deriv.");
+      return true;
+    } finally { setBusy(null); }
+  };
+
+  const runDiagnostics = async (accountId: string) => {
+    setBusy(`diag:${accountId}`);
+    try {
+      const response = await fetch("/api/deriv/diagnose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId }),
+      });
+      if (!response.ok) return toast.error("Diagnostics failed");
+      setDiagnostic({ accountId, result: (await response.json()) as DerivDiagnostic });
+    } finally { setBusy(null); }
+  };
+
+  const disconnect = async () => {
+    setBusy("disconnect");
+    try {
+      await disconnectDeriv();
+      setDisconnectOpen(false);
+      toast.success("Deriv unlinked", "Stored Deriv tokens were deleted.");
+    } catch (error) { toast.error((error as Error).message); }
+    finally { setBusy(null); }
+  };
+
+  return (
+    <>
+      <section className={cn("card relative overflow-hidden scroll-mt-24 p-5 transition-shadow duration-500 sm:p-6", highlight && "ring-2 ring-mint/40")}>
+        <div className="pointer-events-none absolute -right-16 -top-20 size-48 rounded-full bg-[#ff444f]/25 opacity-40 blur-[60px]" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="kicker">Broker</p>
+            <h2 className="mt-1.5 text-[15px] font-semibold text-white">Deriv accounts</h2>
+          </div>
+          <span className={cn("inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.1em]", deriv.status === "connected" ? "text-mint" : deriv.status === "none" ? "text-faint" : "text-gold")}>
+            <span className="size-1.5 rounded-full bg-current" /> {statusLabel}
+          </span>
+        </div>
+
+        {!deriv.configured && !deriv.accounts.length ? (
+          <div className="relative mt-5 rounded-2xl border border-gold/20 bg-gold/[0.04] p-4">
+            <p className="flex items-center gap-2 text-[12px] font-medium text-gold"><AlertTriangle size={14} /> OAuth is not configured</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted">
+              Register a new OAuth app at developers.deriv.com, then set <span className="text-white">DERIV_CLIENT_ID</span> and <span className="text-white">DERIV_OAUTH_REDIRECT_URI</span>. Legacy App IDs are not used.
+            </p>
+          </div>
+        ) : !deriv.accounts.length ? (
+          <div className="relative mt-5 rounded-2xl border border-[#ff444f]/15 bg-gradient-to-br from-[#ff444f]/[0.07] via-white/[0.02] to-transparent p-4 sm:p-5">
+            <div className="flex items-start gap-3">
+              <DerivLockup />
+              <span className="mt-0.5 inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[8.5px] font-semibold uppercase tracking-[0.1em] text-faint">
+                <span className="size-1.5 rounded-full bg-white/25" /> Not linked
+              </span>
+            </div>
+            <p className="mt-3 max-w-[360px] text-[11px] leading-relaxed text-muted">
+              Sign in with Deriv OAuth. We never see your password. Demo accounts are enabled automatically; real trading stays off until you confirm it.
+            </p>
+            <a href="/api/deriv/oauth/start" className="btn btn-primary mt-4 h-11 w-full text-[12.5px] sm:w-auto sm:px-6">
+              <Wallet size={14} /> Connect with Deriv <ChevronRight size={14} />
+            </a>
+            <p className="mt-3 flex items-center gap-1.5 text-[9px] text-faint"><Lock size={10} /> OAuth 2.0 + PKCE · encrypted token storage</p>
+          </div>
+        ) : (
+          <div className="relative mt-5 space-y-2.5">
+            {!deriv.configured ? (
+              <div className="rounded-xl border border-gold/20 bg-gold/[0.04] px-3 py-2.5 text-[10.5px] leading-relaxed text-gold/90">
+                OAuth configuration is missing. Existing accounts still work, but reconnect is unavailable until the server env is set.
+              </div>
+            ) : null}
+            {deriv.status !== "connected" ? (
+              <div className="rounded-xl border border-gold/20 bg-gold/[0.04] px-3 py-2.5 text-[10.5px] text-gold/90">
+                {deriv.status === "reconnect_required" ? "Your Deriv session expired. Reconnect to keep trading." : deriv.lastError || "This connection needs attention."}
+                <a href="/api/deriv/oauth/start" className="ml-2 font-semibold underline underline-offset-2">Reconnect</a>
+              </div>
+            ) : null}
+            {deriv.globalKillSwitch ? (
+              <div className="flex items-start gap-2 rounded-xl border border-rose/25 bg-rose/[0.05] px-3 py-2.5 text-[10.5px] leading-relaxed text-rose/90">
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" /> Platform kill switch is active. No new live orders will be placed.
+              </div>
+            ) : null}
+
+            {deriv.accounts.map((account) => {
+              const isActive = account.accountId === deriv.activeAccountId;
+              const real = account.accountType === "real";
+              return (
+                <div key={account.accountId} className={cn("rounded-2xl border p-3.5 transition-colors", isActive ? "border-mint/25 bg-mint/[0.035]" : "border-white/[0.07] bg-white/[0.025]")}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={cn("grid h-10 w-[52px] shrink-0 place-items-center rounded-xl border", real ? "border-gold/20 bg-gold/[0.08]" : "border-[#ff444f]/20 bg-[#ff444f]/[0.07]")}>
+                        <DerivLogo className="h-3" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-[12.5px] font-medium text-white">{real ? "Real account" : "Demo account"}</p>
+                          {isActive ? <span className="rounded-full border border-mint/20 bg-mint/[0.08] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-[0.08em] text-mint">Active</span> : null}
+                          {!account.enabled ? <span className="rounded-full border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-[0.08em] text-faint">Off</span> : null}
+                        </div>
+                        <p className="num mt-0.5 truncate text-[10.5px] text-faint">{account.accountId}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className={cn("num text-[17px] font-semibold leading-none", real ? "text-gold" : "text-white")}>{money(account.balance, account.currency)}</p>
+                      <p className="mt-1 text-[9px] text-faint">Deriv balance</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
+                    {!isActive && account.enabled ? (
+                      <button type="button" onClick={() => void makeActive(account.accountId)} disabled={busy === `active:${account.accountId}`} className="rounded-full border border-white/[0.09] bg-white/[0.03] px-2.5 py-1 text-[9.5px] font-medium text-muted transition-colors hover:text-white disabled:opacity-40">
+                        {busy === `active:${account.accountId}` ? "Selecting…" : "Use for bots"}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (account.enabled) void toggleAccount(account.accountId, false);
+                        else if (real) { setEnableTarget(account.accountId); setConfirmText(""); }
+                        else void toggleAccount(account.accountId, true);
+                      }}
+                      disabled={busy === `enable:${account.accountId}`}
+                      className={cn("rounded-full border px-2.5 py-1 text-[9.5px] font-medium transition-colors disabled:opacity-40", account.enabled ? "border-white/[0.09] bg-white/[0.03] text-muted hover:text-white" : real ? "border-gold/30 bg-gold/[0.08] text-gold" : "border-mint/25 bg-mint/[0.07] text-mint")}
+                    >
+                      {busy === `enable:${account.accountId}` ? "Updating…" : account.enabled ? "Pause trading" : real ? "Enable real trading" : "Enable trading"}
+                    </button>
+                    <button type="button" onClick={() => void runDiagnostics(account.accountId)} disabled={busy === `diag:${account.accountId}`} className="rounded-full border border-white/[0.09] bg-white/[0.03] px-2.5 py-1 text-[9.5px] font-medium text-muted transition-colors hover:text-white disabled:opacity-40">
+                      {busy === `diag:${account.accountId}` ? "Checking…" : "Diagnose"}
+                    </button>
+                  </div>
+                  {diagnostic?.accountId === account.accountId ? (
+                    <div className="mt-3 space-y-1.5 rounded-xl border border-white/[0.06] bg-black/20 p-2.5">
+                      {diagnostic.result.steps.map((item) => (
+                        <p key={item.step} className="flex items-start gap-2 text-[9.5px] leading-relaxed">
+                          <span className={cn("mt-0.5 size-1.5 shrink-0 rounded-full", item.ok ? "bg-mint" : "bg-rose")} />
+                          <span className="text-muted"><span className="text-white">{item.step}</span> · {item.message}</span>
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="flex items-center gap-1.5 text-[9.5px] text-faint"><ShieldCheck size={11} /> OAuth token encrypted · no withdrawal access</p>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => void sync()} disabled={busy === "sync"} className="inline-flex items-center gap-1 text-[10px] text-faint transition-colors hover:text-white disabled:opacity-40">
+                  <RefreshCw size={11} className={busy === "sync" ? "animate-spin" : ""} /> Sync
+                </button>
+                <button type="button" onClick={() => setDisconnectOpen(true)} className="inline-flex items-center gap-1 text-[10px] text-faint transition-colors hover:text-rose/80"><Unplug size={11} /> Disconnect</button>
+              </div>
+            </div>
+            {active ? <p className="text-[9px] text-faint">Bots default to {active.accountType === "real" ? "real" : "demo"} {active.accountId}. You can choose per bot when starting.</p> : null}
+          </div>
+        )}
+      </section>
+
+      <Sheet open={Boolean(enableTarget)} onClose={() => setEnableTarget(null)} title="Enable real-money trading?" description="This is the final switch before a bot can place real contracts.">
+        <div className="rounded-2xl border border-gold/20 bg-gold/[0.045] p-4">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-xl border border-gold/20 bg-gold/[0.08] text-gold"><ShieldCheck size={15} /></span>
+            <div>
+              <p className="text-[12px] font-medium text-white">Real account {enableTarget}</p>
+              <p className="mt-0.5 text-[10px] text-faint">Risk Guard, stake limits and the kill switch still apply.</p>
+            </div>
+          </div>
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-[10.5px] text-muted">Type {REAL_PHRASE} to confirm</span>
+            <input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} className="field h-11 font-mono text-[11px]" placeholder={REAL_PHRASE} autoCapitalize="characters" />
+          </label>
+        </div>
+        <div className="mt-5 flex gap-2.5">
+          <button type="button" onClick={() => setEnableTarget(null)} className="btn btn-ghost h-12 flex-1 text-[12.5px]">Keep real off</button>
+          <button
+            type="button"
+            disabled={confirmText !== REAL_PHRASE || busy === `enable:${enableTarget}`}
+            onClick={async () => { if (!enableTarget) return; const ok = await toggleAccount(enableTarget, true, confirmText); if (ok) setEnableTarget(null); }}
+            className="btn h-12 flex-1 bg-gold text-[12.5px] text-[#1b1407] hover:brightness-105 disabled:opacity-40"
+          >
+            {busy === `enable:${enableTarget}` ? <Loader2 size={15} className="animate-spin" /> : "Enable real trading"}
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={disconnectOpen} onClose={() => setDisconnectOpen(false)} title="Disconnect Deriv?" description="Stored OAuth tokens and linked account metadata will be deleted." footer={
+        <div className="flex gap-2.5">
+          <button type="button" onClick={() => setDisconnectOpen(false)} className="btn btn-ghost h-12 flex-1 text-[12.5px]">Keep connected</button>
+          <button type="button" onClick={() => void disconnect()} disabled={busy === "disconnect"} className="btn btn-danger h-12 flex-1 text-[12.5px]">{busy === "disconnect" ? "Disconnecting…" : "Disconnect"}</button>
+        </div>
+      }>
+        <p className="flex items-start gap-2 rounded-xl border border-white/[0.05] bg-white/[0.02] p-3 text-[10.5px] leading-relaxed text-faint">
+          <Check size={12} className="mt-0.5 shrink-0 text-mint/80" /> Open Deriv contracts stay on Deriv and settle there. Somnia stops placing new live orders immediately.
+        </p>
+      </Sheet>
+    </>
+  );
+}

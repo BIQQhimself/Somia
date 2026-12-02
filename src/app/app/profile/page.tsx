@@ -1,0 +1,511 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  BellRing,
+  Check,
+  ChevronRight,
+  Download,
+  Flame,
+  Loader2,
+  LogOut,
+  Lock,
+  Share,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
+import { useAppData } from "@/components/app/AppDataProvider";
+import { DerivConnection } from "@/components/deriv/DerivConnection";
+import { BadgeIcon } from "@/components/ui/BadgeIcon";
+import { useToast } from "@/components/ui/Toast";
+import { BADGES } from "@/lib/gamification";
+import { cn, initials, money } from "@/lib/utils";
+
+type PushState = "unknown" | "unsupported" | "denied" | "off" | "on" | "working";
+
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  return Uint8Array.from([...raw].map((character) => character.charCodeAt(0)));
+}
+
+const SETUP_LABELS: Record<string, string> = {
+  new: "New to trading",
+  some: "A little experience",
+  experienced: "Experienced",
+  grow: "Grow my savings",
+  income: "Extra income",
+  learn: "Learn trading",
+};
+
+function setupLabel(value?: string | null) {
+  if (!value) return "—";
+  return SETUP_LABELS[value.toLowerCase()] ?? value;
+}
+
+export default function ProfilePage() {
+  const { data, refresh } = useAppData();
+  const router = useRouter();
+  const toast = useToast();
+
+  const [pushState, setPushState] = useState<PushState>("unknown");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [ios, setIos] = useState(false);
+  const [standalone, setStandalone] = useState(false);
+  const [installable, setInstallable] = useState(false);
+  const [highlight, setHighlight] = useState(false);
+  const derivRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
+    setStandalone(
+      window.matchMedia("(display-mode: standalone)").matches ||
+        Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+    );
+    const checkPrompt = () => setInstallable(Boolean(window.__somniaInstallPrompt));
+    checkPrompt();
+    const installed = () => setStandalone(true);
+    window.addEventListener("somnia:installable", checkPrompt);
+    window.addEventListener("somnia:installed", installed);
+    return () => {
+      window.removeEventListener("somnia:installable", checkPrompt);
+      window.removeEventListener("somnia:installed", installed);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!window.location.search.includes("connect=1")) return;
+    setHighlight(true);
+    const timer = setTimeout(() => {
+      derivRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 300);
+    const clear = setTimeout(() => setHighlight(false), 5000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(clear);
+    };
+  }, []);
+
+  useEffect(() => {
+    const detect = async () => {
+      if (
+        typeof window === "undefined" ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window)
+      ) {
+        setPushState("unsupported");
+        return;
+      }
+      if (Notification.permission === "denied") {
+        setPushState("denied");
+        return;
+      }
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      setPushState(subscription ? "on" : "off");
+    };
+    void detect();
+  }, []);
+
+  if (!data) return null;
+
+  const stats = data.stats;
+  const profile = data.profile;
+  const pushOn = pushState === "on";
+
+  const enablePush = async () => {
+    setPushBusy(true);
+    try {
+      if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+        setPushState("unsupported");
+        return;
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushState(permission === "denied" ? "denied" : "off");
+        toast.error("Notifications blocked", "Enable them for Somnia in your device settings.");
+        return;
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const keyResponse = await fetch("/api/push/key");
+      if (!keyResponse.ok) {
+        toast.error("Push is not configured", "Missing VAPID keys on the server.");
+        return;
+      }
+      const { publicKey } = (await keyResponse.json()) as { publicKey: string };
+      const existing = await registration.pushManager.getSubscription();
+      const subscription =
+        existing ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        }));
+      const response = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(subscription.toJSON()),
+      });
+      if (!response.ok) {
+        toast.error("Could not save your subscription");
+        return;
+      }
+      setPushState("on");
+      await refresh();
+      toast.success("Notifications on", "We'll ping you when a bot wins or needs a nudge.");
+    } catch {
+      toast.error("Could not enable notifications");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const disablePush = async () => {
+    setPushBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        await fetch("/api/push/unsubscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+        });
+        await subscription.unsubscribe();
+      }
+      setPushState("off");
+      await refresh();
+      toast.success("Notifications paused");
+    } catch {
+      toast.error("Could not change notifications");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const sendTest = async () => {
+    setPushBusy(true);
+    try {
+      const response = await fetch("/api/push/test", { method: "POST" });
+      if (!response.ok) {
+        toast.error("Test push failed", "Try re-enabling notifications.");
+        return;
+      }
+      toast.success("Test sent", "Check your notification center.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const install = async () => {
+    const prompt = window.__somniaInstallPrompt;
+    if (prompt) {
+      await prompt.prompt();
+      await prompt.userChoice;
+      window.__somniaInstallPrompt = undefined;
+      setInstallable(false);
+      return;
+    }
+    toast.push({
+      kind: "info",
+      title: "Add to Home Screen",
+      body: "Open Share in Safari, then choose Add to Home Screen.",
+    });
+  };
+
+  const signOut = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/");
+    router.refresh();
+  };
+
+  const roi = stats.startingBalance ? (stats.totalPnl / stats.startingBalance) * 100 : 0;
+  const activeDeriv = data.deriv.accounts.find((item) => item.accountId === data.deriv.activeAccountId);
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <span className="relative grid size-16 place-items-center rounded-[22px] bg-gradient-to-br from-mint/25 to-violet/35 text-[18px] font-semibold text-white ring-1 ring-white/15">
+            {initials(data.user.name)}
+            <span className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-[#05060a] bg-mint text-[#03221a]">
+              <Check size={12} strokeWidth={3} />
+            </span>
+          </span>
+          <div>
+            <p className="kicker mb-1.5">Your account</p>
+            <h1 className="display text-[28px] leading-none text-white">{data.user.name}</h1>
+            <p className="mt-1.5 text-[12px] text-muted">{data.user.email}</p>
+          </div>
+        </div>
+        <button onClick={signOut} className="btn btn-ghost h-10 self-start px-4 text-[12px] sm:self-auto">
+          <LogOut size={14} /> Sign out
+        </button>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card p-4">
+          <p className="kicker !text-[9px]">Balance</p>
+          <p className="num mt-2 text-[20px] font-semibold text-white">
+            {money(stats.balance, activeDeriv?.currency ?? "USD")}
+          </p>
+          <p className="mt-1 text-[10px] text-faint">
+            {activeDeriv ? `Deriv ${activeDeriv.accountType}` : "simulated"}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="kicker !text-[9px]">All-time</p>
+          <p className={cn("num mt-2 text-[20px] font-semibold", stats.totalPnl >= 0 ? "text-mint" : "text-rose")}>
+            {money(stats.totalPnl, "USD", true)}
+          </p>
+          <p className="mt-1 text-[10px] text-faint">
+            {roi >= 0 ? "+" : ""}
+            {roi.toFixed(1)}%
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="kicker !text-[9px]">Started with</p>
+          <p className="num mt-2 text-[20px] font-semibold text-white">
+            {money(stats.startingBalance, activeDeriv?.currency ?? "USD")}
+          </p>
+          <p className="mt-1 text-[10px] text-faint">
+            {activeDeriv ? "estimated starting balance" : "practice capital"}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="kicker !text-[9px]">Streak</p>
+          <p className="num mt-2 flex items-center gap-1.5 text-[20px] font-semibold text-white">
+            {stats.streak} <Flame size={14} className="text-gold" />
+          </p>
+          <p className="mt-1 text-[10px] text-faint">longest {profile.longestStreak}</p>
+        </div>
+      </div>
+
+      <div ref={derivRef}>
+        <DerivConnection highlight={highlight} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="card p-5">
+          <div className="flex items-start justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-[#cfd5df]">
+                <BellRing size={17} />
+              </span>
+              <div>
+                <h2 className="text-[14px] font-semibold text-white">Notifications</h2>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">
+                  Wins, guard triggers and gentle nudges.
+                </p>
+              </div>
+            </div>
+            <span
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em]",
+                pushOn
+                  ? "border-mint/20 bg-mint/[0.08] text-mint"
+                  : "border-white/10 bg-white/[0.04] text-faint"
+              )}
+            >
+              {pushOn ? "On" : "Off"}
+            </span>
+          </div>
+
+          {pushState === "unsupported" ? (
+            <p className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[10.5px] leading-relaxed text-faint">
+              This browser doesn&apos;t support push notifications. Open Somnia in Safari on iOS 16.4+
+              after adding it to your Home Screen.
+            </p>
+          ) : pushState === "denied" ? (
+            <p className="mt-4 rounded-xl border border-rose/20 bg-rose/[0.05] p-3 text-[10.5px] leading-relaxed text-rose/80">
+              Notifications are blocked for this site. Enable them in Settings → Somnia.
+            </p>
+          ) : (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {pushOn ? (
+                <>
+                  <button
+                    onClick={disablePush}
+                    disabled={pushBusy}
+                    className="btn btn-ghost h-9 px-4 text-[11.5px]"
+                  >
+                    Pause
+                  </button>
+                  <button
+                    onClick={sendTest}
+                    disabled={pushBusy}
+                    className="btn btn-ghost h-9 px-4 text-[11.5px]"
+                  >
+                    {pushBusy ? <Loader2 size={13} className="animate-spin" /> : <BellRing size={13} />}
+                    Send test
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={enablePush}
+                  disabled={pushBusy || pushState === "unknown"}
+                  className="btn btn-primary h-9 px-4 text-[11.5px]"
+                >
+                  {pushBusy ? <Loader2 size={13} className="animate-spin" /> : <BellRing size={13} />}
+                  Enable notifications
+                </button>
+              )}
+            </div>
+          )}
+          {ios && !standalone ? (
+            <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-gold/80">
+              <Share size={11} className="mt-0.5 shrink-0" />
+              On iPhone, add Somnia to your Home Screen first — then push notifications work like a
+              native app.
+            </p>
+          ) : null}
+        </section>
+
+        <section className="card p-5">
+          <div className="flex items-start justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-[#cfd5df]">
+                <Smartphone size={17} />
+              </span>
+              <div>
+                <h2 className="text-[14px] font-semibold text-white">Somnia on your iPhone</h2>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted">
+                  Full-screen, offline-ready, home-screen native.
+                </p>
+              </div>
+            </div>
+            <span
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em]",
+                standalone
+                  ? "border-mint/20 bg-mint/[0.08] text-mint"
+                  : "border-white/10 bg-white/[0.04] text-faint"
+              )}
+            >
+              {standalone ? "Installed" : "Browser"}
+            </span>
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <p className="text-[10.5px] leading-relaxed text-faint">
+              {standalone
+                ? "You're using the installed app. Close all tabs and it will still be here."
+                : installable
+                  ? "Add Somnia to your home screen in one tap."
+                  : "Use Share → Add to Home Screen in Safari."}
+            </p>
+            {!standalone ? (
+              <button onClick={install} className="btn btn-primary h-9 shrink-0 px-4 text-[11.5px]">
+                <Download size={13} /> Install
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-mint/10 px-2.5 py-1 text-[10px] font-medium text-mint">
+                <Check size={11} /> Ready
+              </span>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <section className="card p-5 sm:p-6">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="kicker">Trophy case</p>
+            <h2 className="mt-1.5 text-[16px] font-semibold text-white">
+              {profile.badges.length} of {BADGES.length} unlocked
+            </h2>
+          </div>
+          <span className="text-[10.5px] text-faint">One more milestone tonight?</span>
+        </div>
+
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {BADGES.map((badge) => {
+            const has = profile.badges.includes(badge.id);
+            return (
+              <div
+                key={badge.id}
+                className={cn(
+                  "relative rounded-2xl border p-3.5",
+                  has ? "border-white/10 bg-white/[0.035]" : "border-white/[0.05] bg-white/[0.015]"
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-9 place-items-center rounded-xl border",
+                    has ? "" : "border-white/[0.05] text-white/15"
+                  )}
+                  style={
+                    has
+                      ? {
+                          background: `${badge.accent}18`,
+                          color: badge.accent,
+                          borderColor: `${badge.accent}35`,
+                        }
+                      : undefined
+                  }
+                >
+                  {has ? <BadgeIcon badge={badge} size={16} /> : <Lock size={13} />}
+                </span>
+                <p className={cn("mt-3 text-[11.5px] font-medium", has ? "text-white" : "text-white/30")}>
+                  {badge.name}
+                </p>
+                <p className="mt-0.5 text-[9.5px] leading-relaxed text-faint">{badge.description}</p>
+                {has ? (
+                  <span className="absolute right-2.5 top-2.5 size-1.5 rounded-full bg-mint" />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="kicker">Your setup</p>
+            <h2 className="mt-1.5 text-[14px] font-semibold text-white">Tuned to how you answered</h2>
+          </div>
+          <Link
+            href="/app/bots"
+            className="flex items-center gap-1 text-[11px] text-muted transition-colors hover:text-white"
+          >
+            Fine-tune a bot <ChevronRight size={12} />
+          </Link>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            ["Experience", setupLabel(profile.experience)],
+            ["Goal", setupLabel(profile.goal)],
+            ["Comfort", profile.riskComfort ?? "—"],
+            ["Capital", money(profile.capital, "USD")],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl border border-white/[0.05] bg-white/[0.025] px-3 py-2.5">
+              <p className="text-[8.5px] uppercase tracking-[0.12em] text-faint">{label}</p>
+              <p className="mt-1 truncate text-[11.5px] text-white">{value}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-mint/15 bg-mint/[0.04] p-3">
+          <ShieldCheck size={13} className="mt-0.5 shrink-0 text-mint" />
+          <p className="text-[10.5px] leading-relaxed text-muted">
+            Risk Guard has been tuned to your comfort level. It adjusts per bot, so a bold bot can never
+            override your overall protection.
+          </p>
+        </div>
+      </section>
+
+      <div className="flex flex-col items-center gap-3 pb-2">
+        <button onClick={signOut} className="btn btn-ghost h-10 px-5 text-[12px] text-rose/80 hover:text-rose">
+          <LogOut size={14} /> Sign out of Somnia
+        </button>
+        <p className="max-w-xl text-center text-[10px] leading-relaxed text-faint">
+          Demo trading is the default. Real-money execution is opt-in through your connected Deriv
+          account. Tokens are encrypted and never shown to the browser. Nothing here is financial
+          advice.
+        </p>
+      </div>
+    </div>
+  );
+}
