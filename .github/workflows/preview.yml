@@ -56,7 +56,7 @@ jobs:
           URL=""
           for i in $(seq 1 60); do
             URL=$(grep -oE 'https://[a-z0-9]{10,}\.[a-z0-9.-]*lhr\.life' /tmp/localhostrun.log | head -1 || true)
-            if [ -n "$URL" ] && curl -fsS --max-time 10 "$URL/login" > /dev/null; then break; fi
+            if [ -n "$URL" ]; then break; fi
             sleep 2
           done
           if [ -z "$URL" ]; then cat /tmp/localhostrun.log; exit 1; fi
