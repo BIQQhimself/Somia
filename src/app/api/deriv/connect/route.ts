@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 
 const schema = z.object({
   token: z.string().trim().min(8).max(200),
+  appId: z.string().trim().regex(/^[A-Za-z0-9]{1,32}$/).optional(),
 });
 
 export async function POST(request: Request) {
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const accounts = await connectApiToken({ userId: user.id, token: parsed.data.token });
+    const accounts = await connectApiToken({ userId: user.id, token: parsed.data.token, appId: parsed.data.appId });
     logDerivEvent("info", "api_token_connected", {
       userId: user.id,
       accounts: accounts.length,

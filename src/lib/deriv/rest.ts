@@ -93,13 +93,15 @@ export class DerivRestClient {
       }
 
       if (!response.ok) {
+        const raw = await response.text().catch(() => "");
         let body: DerivApiErrorBody = {};
         try {
-          body = (await response.json()) as DerivApiErrorBody;
+          body = raw ? (JSON.parse(raw) as DerivApiErrorBody) : {};
         } catch {
-          /* no body */
+          /* plain-text error */
         }
         const first = body.errors?.[0];
+        const detail = first?.message || body.error?.message || raw.trim().slice(0, 200) || undefined;
         const code = first?.code || body.error?.code || `http_${response.status}`;
         logDerivEvent("warn", "rest_request_failed", {
           path,
@@ -111,7 +113,7 @@ export class DerivRestClient {
             code: "deriv_reconnect_required",
             status: 401,
             safeMessage: "Your Deriv session expired. Reconnect to continue.",
-            message: first?.message,
+            message: detail,
           });
         }
         if (response.status === 403) {
@@ -119,7 +121,7 @@ export class DerivRestClient {
             code: "deriv_scope_missing",
             status: 403,
             safeMessage: "Deriv did not grant the permissions Somnia needs. Reconnect and approve trading access.",
-            message: first?.message,
+            message: detail,
           });
         }
         throw new DerivRestError({
@@ -129,7 +131,7 @@ export class DerivRestClient {
             response.status >= 500
               ? "Deriv is temporarily unavailable. Try again shortly."
               : "Deriv couldn't complete that request.",
-          message: first?.message,
+          message: detail,
           retryable: response.status >= 500 || response.status === 429,
         });
       }

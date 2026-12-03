@@ -110,16 +110,17 @@ export async function syncDerivAccounts(userId: string) {
   return accounts;
 }
 
-export async function connectApiToken(input: { userId: string; token: string }) {
+export async function connectApiToken(input: { userId: string; token: string; appId?: string }) {
   const config = getDerivConfig({ allowToken: true });
   const token = input.token.trim();
   if (!token) {
     throw new DerivServiceError("token_required", "Paste a Deriv API token to connect.");
   }
+  const appId = input.appId?.trim() || config.appId;
 
   const rest = new DerivRestClient({
     token,
-    appId: config.appId,
+    appId,
     apiBase: config.apiBase,
     includeAppIdHeader: true,
   });
@@ -129,6 +130,19 @@ export async function connectApiToken(input: { userId: string; token: string }) 
     accounts = await rest.listAccounts();
   } catch (error) {
     if (error instanceof DerivRestError) {
+      const detail = (error.message ?? "").toLowerCase();
+      if (detail.includes("invalid application")) {
+        throw new DerivServiceError(
+          "invalid_app_id",
+          "That App ID doesn't match the token. Use the App ID from the same Deriv application that created the token."
+        );
+      }
+      if (detail.includes("deriv-app-id header is required")) {
+        throw new DerivServiceError(
+          "app_id_required",
+          "This token needs its Deriv App ID. Add the App ID from the application that created the token."
+        );
+      }
       if (error.status === 401 || error.code === "deriv_reconnect_required") {
         throw new DerivServiceError(
           "invalid_token",
@@ -163,7 +177,7 @@ export async function connectApiToken(input: { userId: string; token: string }) 
     tokenCipher: encryptSecret(token),
     expiresAt: Date.now() + 10 * 365 * 86_400_000,
     scopes: "trade",
-    appId: config.appId,
+    appId,
     authMethod: "pat",
   });
   storeDerivAccounts(input.userId, accounts);

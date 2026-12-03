@@ -22,6 +22,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
   const [confirmText, setConfirmText] = useState("");
   const [diagnostic, setDiagnostic] = useState<{ accountId: string; result: DerivDiagnostic } | null>(null);
   const [token, setToken] = useState("");
+  const [appId, setAppId] = useState("");
   const [tokenBusy, setTokenBusy] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
 
@@ -69,7 +70,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
       const response = await fetch("/api/deriv/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: token.trim() }),
+        body: JSON.stringify({ token: token.trim(), appId: appId.trim() || undefined }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -77,6 +78,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
         return;
       }
       setToken("");
+      setAppId("");
       await refresh();
       toast.success("Deriv connected", "Demo accounts are ready. Real trading stays off until you opt in.");
     } catch {
@@ -179,6 +181,25 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
                 />
               </span>
             </label>
+            <label className="mt-3 block">
+              <span className="mb-1.5 block pl-1 text-[10px] font-medium text-muted">Deriv App ID <span className="text-faint">(from the same app)</span></span>
+              <input
+                type="text"
+                autoCapitalize="off"
+                value={appId}
+                onChange={(event) => {
+                  setAppId(event.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 32));
+                  setTokenError(null);
+                }}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="e.g. 34PCV510XlKxHZvUQZjXa"
+                className="field h-11 font-mono text-[11px]"
+              />
+              <span className="mt-1.5 block pl-1 text-[9px] leading-relaxed text-faint">
+                PAT tokens are tied to the Deriv application that created them. Leave blank only if the server default matches.
+              </span>
+            </label>
             {tokenError ? (
               <p className="mt-2 rounded-xl border border-rose/20 bg-rose/[0.07] px-3 py-2 text-[10.5px] leading-relaxed text-rose">
                 {tokenError}
@@ -197,12 +218,12 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
               <span className="flex items-center gap-1.5"><Lock size={10} /> Encrypted at rest</span>
               <span className="text-white/15">·</span>
               <a
-                href="https://app.deriv.com/account/api-token"
+                href="https://developers.deriv.com/dashboard"
                 target="_blank"
                 rel="noreferrer"
                 className="underline underline-offset-2 transition-colors hover:text-white"
               >
-                Create a token with Read + Trade
+                Create a PAT with Read + Trade
               </a>
             </div>
             {deriv.configured ? (

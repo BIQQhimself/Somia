@@ -9,10 +9,14 @@ permissions:
   contents: read
   issues: write
 
+concurrency:
+  group: somnia-preview
+  cancel-in-progress: true
+
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -30,6 +34,7 @@ jobs:
           SOMNIA_DB_PATH: .data/preview.db
           TOKEN_ENCRYPTION_KEY: preview-only-key-change-me
           SOMNIA_ADMIN_EMAILS: tester@somnia.build
+          DERIV_APP_ID: 34PCV510XlKxHZvUQZjXa
 
       - name: Start Somnia
         run: |
@@ -48,6 +53,8 @@ jobs:
           SOMNIA_DB_PATH: .data/preview.db
           TOKEN_ENCRYPTION_KEY: preview-only-key-change-me
           SOMNIA_ADMIN_EMAILS: tester@somnia.build
+          DERIV_APP_ID: 34PCV510XlKxHZvUQZjXa
+          DERIV_GLOBAL_KILL_SWITCH: "1"
 
       - name: Open public tunnel
         run: |
@@ -69,4 +76,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Keep preview alive
-        run: sleep 3600
+        run: sleep 20700

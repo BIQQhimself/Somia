@@ -49,12 +49,12 @@ For production, set `TOKEN_ENCRYPTION_KEY`, `SOMNIA_PUBLIC_ORIGIN`, and stable V
 
 ### Connect Deriv with an API token
 
-1. Open Deriv → **Account settings → API token**.
+1. Open the Deriv developer dashboard → **Applications** and use a PAT-type app.
 2. Create a token with **Read** and **Trade** enabled. Do not enable withdrawal or payment scopes.
-3. In Somnia, open **Profile → Deriv accounts**, paste the token and tap **Connect with API token**.
+3. In Somnia, open **Profile → Deriv accounts**, paste the token and the app's **App ID**, then tap **Connect with API token**.
 4. Demo accounts are enabled immediately. Real accounts require the typed confirmation and remain off until enabled.
 
-The token is validated against Deriv before it is stored, then encrypted with AES-256-GCM. PAT requests send `Authorization: Bearer` plus `Deriv-App-ID` (`DERIV_APP_ID`, then `DERIV_CLIENT_ID`, then `1089`). Disconnect deletes the stored token and stops live bots.
+The token is validated against Deriv before it is stored, then encrypted with AES-256-GCM. PAT requests send `Authorization: Bearer` plus `Deriv-App-ID` from the token form, falling back to `DERIV_APP_ID`, then `DERIV_CLIENT_ID`, then `1089`. The App ID must belong to the same Deriv application that created the token. Disconnect deletes the stored token and stops live bots.
 
 ### Optional: OAuth
 
