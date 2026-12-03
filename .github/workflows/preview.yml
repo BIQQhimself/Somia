@@ -52,14 +52,15 @@ jobs:
             exit 1
           fi
 
-          nohup npx -y tunnelmole 3000 > /tmp/tunnelmole.log 2>&1 &
+          nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:localhost:3000 localhost.run > /tmp/localhostrun.log 2>&1 &
           URL=""
           for i in $(seq 1 60); do
-            URL=$(grep -oE 'https://[a-z0-9.-]+\.tunnelmole\.net' /tmp/tunnelmole.log | head -1 || true)
-            if [ -n "$URL" ]; then break; fi
+            HOST=$(grep -oE '[a-z0-9]+\.lhr\.life' /tmp/localhostrun.log | head -1 || true)
+            if [ -n "$HOST" ]; then URL="https://$HOST"; fi
+            if [ -n "$URL" ] && curl -fsS --max-time 10 "$URL/login" > /dev/null; then break; fi
             sleep 2
           done
-          if [ -z "$URL" ]; then cat /tmp/tunnelmole.log; exit 1; fi
+          if [ -z "$URL" ]; then cat /tmp/localhostrun.log; exit 1; fi
           echo "PREVIEW_URL=$URL" >> "$GITHUB_ENV"
           gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "Somnia live preview: $URL
 
