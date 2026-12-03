@@ -58,22 +58,18 @@ jobs:
 
       - name: Open public tunnel
         run: |
-          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-          chmod +x /tmp/cloudflared
-          nohup /tmp/cloudflared tunnel --url http://127.0.0.1:3000 --no-autoupdate > /tmp/cloudflared.log 2>&1 &
+          nohup npx -y tunnelmole 3000 > /tmp/tunnelmole.log 2>&1 &
           URL=""
           for i in $(seq 1 60); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -1 || true)
+            URL=$(grep -oE 'https://[a-z0-9.-]+\.tunnelmole\.net' /tmp/tunnelmole.log | head -1 || true)
             if [ -n "$URL" ]; then break; fi
             sleep 2
           done
-          if [ -z "$URL" ]; then cat /tmp/cloudflared.log; exit 1; fi
+          if [ -z "$URL" ]; then cat /tmp/tunnelmole.log; exit 1; fi
           echo "PREVIEW_URL=$URL" >> "$GITHUB_ENV"
           gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "Somnia live preview: $URL
 
-          This link is served from a GitHub Actions runner and stays live for about one hour. Sign up or use the demo button on the login screen."
+          This link is served from a GitHub Actions runner and stays live for several hours. Sign up or use the demo button on the login screen."
+          sleep 20700
         env:
           GH_TOKEN: ${{ github.token }}
-
-      - name: Keep preview alive
-        run: sleep 20700
