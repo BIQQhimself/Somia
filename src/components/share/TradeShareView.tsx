@@ -10,7 +10,6 @@ import {
   Clock3,
   Gauge,
   ShieldCheck,
-  Sparkles,
   Zap,
 } from "lucide-react";
 import { BotGlyph } from "@/components/ui/BotGlyph";
@@ -65,9 +64,16 @@ export function TradeShareView({ trade }: { trade: SharedTrade }) {
       maximumFractionDigits: decimals,
     });
   const duration = trade.durationSec < 60 ? `${trade.durationSec}s` : `${Math.round(trade.durationSec / 60)}m`;
+  const reference = `SOM-${trade.token.replace(/^tr_/, "").slice(0, 8).toUpperCase()}`;
+  const settledAt = new Date(trade.closedAt).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
   const returnLabel = `${trade.returnPct >= 0 ? "+" : ""}${trade.returnPct.toFixed(1)}%`;
   const shareText = win
-    ? `${trade.botName} turned ${money(trade.stake)} into ${money(trade.pnl, "USD", true)} on ${trade.marketLabel} in ${duration}. See the candle replay on Somnia.`
+    ? `${trade.botName} turned ${money(trade.stake)} into ${money(trade.stake + trade.pnl)} (+${money(trade.pnl)}) on ${trade.marketLabel} in ${duration}. See the candle replay on Somnia.`
     : `${trade.botName} closed a ${trade.marketLabel} trade in ${duration}. See the candle replay on Somnia.`;
 
   const rise = (delay: number) => ({
@@ -90,9 +96,9 @@ export function TradeShareView({ trade }: { trade: SharedTrade }) {
             <LogoMark size={30} />
             <Wordmark />
           </Link>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.035] px-2.5 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.13em] text-muted">
-            <Sparkles size={10} className="text-mint" />
-            Shared result
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-mint/20 bg-mint/[0.05] px-2.5 py-1.5 font-mono text-[8.5px] uppercase tracking-[0.13em] text-mint">
+            <ShieldCheck size={10} />
+            Verified result
           </span>
         </motion.header>
 
@@ -140,6 +146,20 @@ export function TradeShareView({ trade }: { trade: SharedTrade }) {
               <Gauge size={11} className="text-faint" />
               {trade.signalQuality}/100 signal
             </span>
+          </div>
+
+          <div className="mx-auto mt-7 grid max-w-[680px] grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.055] sm:grid-cols-4">
+            {[
+              ["Trade ref", reference],
+              ["Source", trade.sourceLabel],
+              ["Contract", trade.contractLabel],
+              ["Settled", settledAt],
+            ].map(([label, value]) => (
+              <div key={label} className="bg-[#090d0a] px-3 py-2.5 text-left">
+                <p className="font-mono text-[7.5px] uppercase tracking-[0.14em] text-faint">{label}</p>
+                <p className="num mt-1 truncate text-[10.5px] text-white">{value}</p>
+              </div>
+            ))}
           </div>
         </motion.section>
 

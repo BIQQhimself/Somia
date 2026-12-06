@@ -1,6 +1,6 @@
 import "server-only";
 import { getBot } from "./bots";
-import { getRun, getTradeById } from "./db";
+import { getPlatformSettings, getRun, getTradeById } from "./db";
 import { signShareToken, verifyShareToken } from "./crypto";
 import { findMarket } from "./engine-v2/markets";
 import { buildShareChart } from "./share-chart";
@@ -37,6 +37,7 @@ export function sharePathFor(tradeId: string) {
 }
 
 export function getSharedTrade(token: string): SharedTrade | null {
+  if (!getPlatformSettings().shareEnabled) return null;
   const tradeId = verifyShareToken(token);
   if (!tradeId) return null;
 

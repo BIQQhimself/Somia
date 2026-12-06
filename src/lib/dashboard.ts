@@ -1,6 +1,7 @@
 import "server-only";
 import {
   getAccount,
+  getPlatformSettings,
   getProfile,
   getRiskSettings,
   getRunRiskSettings,
@@ -64,6 +65,7 @@ export function buildDashboard(user: { id: string; name: string; email: string }
   const runs = listRuns(user.id);
   const trades = listRecentTrades(user.id, 400);
   const notifications = listNotifications(user.id, 24);
+  const platformSettings = getPlatformSettings();
 
   const startingBalance = profile?.starting_balance ?? 1000;
   const deriv = buildDerivDTO(user.id);
@@ -312,6 +314,12 @@ export function buildDashboard(user: { id: string; name: string; email: string }
     unread: derivConnected
       ? visibleNotifications.filter((notification) => !notification.read).length
       : unreadNotificationCount(user.id),
+    platform: {
+      maintenanceMode: platformSettings.maintenanceMode,
+      maintenanceMessage: platformSettings.maintenanceMessage,
+      maxBots: platformSettings.maxBotsPerUser,
+      shareEnabled: platformSettings.shareEnabled,
+    },
     feed: marketFeed().status(),
     serverDay: todayKey(),
     now: Date.now(),

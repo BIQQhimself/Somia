@@ -69,6 +69,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </AnimatePresence>
       </div>
 
+      {data?.platform.maintenanceMode ? (
+        <div className="border-b border-gold/20 bg-gold/[0.07] px-4 py-2.5 text-center text-[11px] leading-relaxed text-gold lg:pl-[276px]">
+          <ShieldAlert size={13} className="mr-1.5 inline-block align-[-2px]" />
+          {data.platform.maintenanceMessage}
+        </div>
+      ) : null}
+
       <DesktopSidebar
         pathname={pathname}
         onOpenNotifications={() => setNotificationsOpen(true)}

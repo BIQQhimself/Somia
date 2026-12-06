@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentUser, isSameOrigin, rateLimit } from "@/lib/auth";
-import { getTradeById } from "@/lib/db";
+import { getPlatformSettings, getTradeById } from "@/lib/db";
 import { publicOrigin } from "@/lib/public-origin";
 import { sharePathFor } from "@/lib/share";
 
@@ -14,6 +14,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!getPlatformSettings().shareEnabled) {
+    return NextResponse.json(
+      { error: "sharing_disabled", message: "Result sharing is paused right now." },
+      { status: 403 }
+    );
+  }
 
   const limit = rateLimit(`share:${user.id}`, 30, 60_000);
   if (!limit.ok) {

@@ -8,11 +8,12 @@ import {
   getProfile,
   getRiskSettings,
   getRunByBot,
+  getPlatformSettings,
   listActiveRunsForUser,
   updateProfile,
   type ProfileRow,
 } from "@/lib/db";
-import { MAX_ACTIVE_BOTS, RISK_PRESETS, getBot } from "@/lib/bots";
+import { RISK_PRESETS, getBot } from "@/lib/bots";
 import { getDerivTradingAccount } from "@/lib/deriv/store";
 import { assertAccountEnabled, DerivSafetyError, validateStake } from "@/lib/deriv/safety";
 import { requireDerivConfig, DerivServiceError } from "@/lib/deriv/service";
@@ -110,11 +111,13 @@ export async function POST(
   }
 
   const active = listActiveRunsForUser(user.id);
-  if (active.length >= MAX_ACTIVE_BOTS) {
+  const platform = getPlatformSettings();
+  const maxBots = platform.maxBotsPerUser;
+  if (active.length >= maxBots) {
     return NextResponse.json(
       {
         error: "limit_reached",
-        message: `You're running ${MAX_ACTIVE_BOTS} bots — the maximum. Stop one to start another.`,
+        message: `You're running ${maxBots} bots — the maximum. Stop one to start another.`,
       },
       { status: 409 }
     );
@@ -142,7 +145,7 @@ export async function POST(
     ...getRiskSettings(user.id),
     ...parsed.data.settings,
   });
-  settings.minPayout = Math.max(bot.minPayout, settings.minPayout);
+  settings.minPayout = Math.max(bot.minPayout, settings.minPayout, platform.minPayout);
   const balance = requestedAccount?.balance ?? practiceBalance(user.id);
   const rawStake = baseStakeFor(settings, balance) * RISK_PRESETS[parsed.data.riskTier].stakeMultiplier;
   const hardCeiling = Math.min(
@@ -202,7 +205,7 @@ export async function POST(
     tag: `start-${bot.slug}`,
   });
 
-  if (active.length + 1 >= MAX_ACTIVE_BOTS) {
+  if (active.length + 1 >= maxBots) {
     const source = requestedAccount ? "deriv" : "simulated";
     const key = source === "deriv" ? "deriv_badges" : "badges";
     const badges: string[] = JSON.parse(profile[key] || "[]");

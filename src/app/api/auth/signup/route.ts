@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clientKey, hashPassword, isSameOrigin, rateLimit, startSession } from "@/lib/auth";
 import { createPracticeAccount } from "@/lib/account";
-import { addNotification, createUser, findUserByEmail } from "@/lib/db";
+import { addNotification, createUser, findUserByEmail, getPlatformSettings } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -18,6 +18,10 @@ export async function POST(request: Request) {
   }
   if (!rateLimit(clientKey(request, "signup"), 8, 10 * 60_000).ok) {
     return NextResponse.json({ error: "Too many attempts. Try again shortly." }, { status: 429 });
+  }
+  const settings = getPlatformSettings();
+  if (!settings.signupEnabled) {
+    return NextResponse.json({ error: "New signups are paused right now." }, { status: 403 });
   }
 
   let payload: unknown;
@@ -47,9 +51,9 @@ export async function POST(request: Request) {
     email,
     name,
     passwordHash: await hashPassword(password),
-    capital: 1000,
+    capital: settings.startingBalance,
   });
-  createPracticeAccount(userId, 1000);
+  createPracticeAccount(userId, settings.startingBalance);
   addNotification({
     userId,
     kind: "welcome",

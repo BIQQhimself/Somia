@@ -4,7 +4,7 @@ import { BOTS, RISK_PRESETS } from "./bots";
 import { findMarket } from "./engine-v2/markets";
 
 /** Gives a fresh demo account a believable history so the app feels alive instantly. */
-export function seedDemoWorkspace(userId: string) {
+export function seedDemoWorkspace(userId: string, startingBalance = 1000) {
   const db = getDb();
   const now = Date.now();
   const yesterday = new Date(now - 86_400_000);
@@ -18,8 +18,8 @@ export function seedDemoWorkspace(userId: string) {
     experience: "New",
     goal: "Grow savings",
     risk_comfort: "Balanced",
-    capital: 1000,
-    starting_balance: 1000,
+    capital: startingBalance,
+    starting_balance: startingBalance,
     streak: 4,
     longest_streak: 4,
     last_streak_day: lastDayKey,

@@ -29,7 +29,7 @@ export async function generateMetadata({
   const duration = trade.durationSec < 60 ? `${trade.durationSec}s` : `${Math.round(trade.durationSec / 60)}m`;
   const title =
     trade.outcome === "win"
-      ? `${trade.botName} turned ${money(trade.stake)} into ${money(trade.pnl, "USD", true)} on ${trade.marketLabel}`
+      ? `${trade.botName} turned ${money(trade.stake)} into ${money(trade.stake + trade.pnl)} on ${trade.marketLabel}`
       : `${trade.botName} closed a ${trade.marketLabel} trade in ${duration}`;
   const description = `Entry ${price(trade.entryPrice, decimals)} → exit ${price(trade.exitPrice, decimals)}. See the candle replay and start your own night shift with Somnia.`;
   const requestHeaders = await headers();

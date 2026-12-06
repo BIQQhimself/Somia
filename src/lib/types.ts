@@ -111,6 +111,12 @@ export type DashboardData = {
   recentTrades: TradeDTO[];
   notifications: NotificationDTO[];
   unread: number;
+  platform: {
+    maintenanceMode: boolean;
+    maintenanceMessage: string;
+    maxBots: number;
+    shareEnabled: boolean;
+  };
   feed: { source: "simulated" | "deriv"; symbols: string[]; derivConnected: boolean };
   serverDay: string;
   now: number;

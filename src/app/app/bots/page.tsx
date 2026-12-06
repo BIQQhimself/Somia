@@ -7,7 +7,7 @@ import { ArrowUpRight, ChevronRight, ShieldCheck, Sparkles } from "lucide-react"
 import { useAppData } from "@/components/app/AppDataProvider";
 import { BotGlyph } from "@/components/ui/BotGlyph";
 import { RiskBadge, Chip, FloorPill } from "@/components/ui/Pills";
-import { BOTS, MAX_ACTIVE_BOTS, type BotDefinition, type RiskTier } from "@/lib/bots";
+import { BOTS, type BotDefinition, type RiskTier } from "@/lib/bots";
 import { cn, money } from "@/lib/utils";
 
 const FILTERS: Array<"All" | RiskTier> = ["All", "Conservative", "Balanced", "Bold"];
@@ -20,7 +20,8 @@ export default function BotsPage() {
 
   const activeRuns = data.runs.filter((run) => run.status === "running");
   const filtered = filter === "All" ? BOTS : BOTS.filter((bot) => bot.risk === filter);
-  const limitReached = activeRuns.length >= MAX_ACTIVE_BOTS;
+  const maxBots = data.platform.maxBots;
+  const limitReached = activeRuns.length >= maxBots;
   const isDeriv = data.dataSource === "deriv";
   const activeDeriv = data.deriv.accounts.find((item) => item.accountId === data.deriv.activeAccountId);
   const currency = activeDeriv?.currency ?? "USD";
@@ -44,11 +45,11 @@ export default function BotsPage() {
             <p className="kicker">Your slots</p>
             <p className="num mt-1 text-[34px] font-medium leading-none text-white">
               {activeRuns.length}
-              <span className="ml-1 font-mono text-[11px] text-faint">/ {MAX_ACTIVE_BOTS}</span>
+              <span className="ml-1 font-mono text-[11px] text-faint">/ {maxBots}</span>
             </p>
           </div>
           <div className="flex gap-1.5 pb-1">
-            {Array.from({ length: MAX_ACTIVE_BOTS }).map((_, index) => (
+            {Array.from({ length: maxBots }).map((_, index) => (
               <span
                 key={index}
                 className={cn(

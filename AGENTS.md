@@ -74,7 +74,7 @@ The shared engine is broker-agnostic and every bot uses it. Ports live in `src/l
 - `src/lib/engine-v2/analytics.ts` — per bot/market/contract/duration stats, Wilson lower bound, control comparison, drawdown, OOS and the real-money gate. A combo needs 500 demo trades, a measured win rate at or above 78.7%, positive expectancy lower bound, profit factor ≥ 1.05, a control p-value below 0.05, recent non-negative expectancy, and a stored out-of-sample pass.
 - `src/lib/engine-v2/control.ts` — random-entry control trades, expiry settlement and `randomDirection`.
 - `src/lib/engine-v2/backtest.ts` — walk-forward backtest with warm-up, train/test split, latency, slippage and out-of-sample checks. `src/lib/engine-v2/tuning.ts` produces pending proposals only; nothing auto-applies.
-- `src/lib/engine-v2/service.ts` — DB-backed analytics/gate helpers. `src/lib/admin.ts` and `/admin` expose health, caps, combo gates, proposals, rollbacks, kill switches, validation runs and an append-only audit log. Set `SOMNIA_ADMIN_EMAILS` to enable it; tokens and secrets are never displayed.
+- `src/lib/engine-v2/service.ts` — DB-backed analytics/gate helpers. `src/lib/admin.ts` and `/admin` expose health, caps, combo gates, proposals, rollbacks, kill switches, validation runs and an append-only audit log. Admin access requires a signed-in active user whose `role = 'admin'` or whose email is in `SOMNIA_ADMIN_EMAILS`; promote the first admin from the Users tab or directly in SQLite. Tokens and secrets are never displayed.
 - `trades` records `market_label`, `contract_type`, `duration_sec`, `score_json`, `expected_win_prob`, `expected_payout`, `expected_ev`, `actual_ev`, `environment`, and `combo_key`. `control_trades` records the random-entry baseline per environment; `engine_kill_switches`, `engine_parameter_sets`, `engine_parameter_proposals`, `engine_combo_validation` and `engine_audit` hold governance state.
 - Engine steps are serialized (`stepping`, `processingRuns`) so overlapping intervals cannot open duplicate positions for a run.
 - Practice and demo are simulated or demo execution. Real execution is locked until a combo passes the demo gate and an admin stores an out-of-sample validation; the engine also filters real selections to eligible combos. Copy must always say so.
@@ -116,10 +116,24 @@ npm run build
 - Live Deriv adds a 20s+ post-trade cooldown, a 4% daily profit lock, a 5% daily-loss pause until tomorrow, and a 10% weekly-loss pause. These hard pauses apply only to Deriv execution; practice keeps size reductions.
 - The roster, dashboard, bot detail, configure flow and risk notifications surface the 78.7% floor. Do not describe it as a guarantee for live Deriv execution.
 
+## Platform settings and admin console
+
+- `src/lib/platform.ts` owns defaults and clamping for signup, demo, maintenance mode/message, max bots per user, starting balance, payout floor and public sharing. `getPlatformSettings()` reads the persisted values; `buildDashboard()` exposes them to the member shell.
+- `/admin` is a client-side tabbed console backed by `/api/admin/*`. Every mutation checks `currentAdmin()` and `isSameOrigin`, then appends an audit row. Suspending a user revokes sessions and stops their runs; admins cannot suspend or demote themselves.
+- Maintenance mode is a banner only; it does not pause trading. Public sharing can be disabled globally, which makes `getSharedTrade()` return `null` and blocks new share links.
+- SQLite migrations run in `src/lib/db.ts`. New indexes on newly added columns must be created after the `ALTER TABLE` loop, not inside the initial `CREATE TABLE` block, or existing databases fail to boot.
+
+## Deployment
+
+- `railway.json` and `Dockerfile` target Railway; `render.yaml` targets Render. Both use `/api/health` as the health check.
+- Run exactly one instance with a persistent disk mounted at `/data` and `SOMNIA_DB_PATH=/data/somnia.db`. SQLite is not safe across multiple containers or ephemeral storage.
+- Set `SOMNIA_PUBLIC_ORIGIN` and `NEXT_PUBLIC_APP_URL` to the public HTTPS origin before the production build so canonical URLs, share links and PWA metadata use the deployed domain.
+- `TOKEN_ENCRYPTION_KEY` must stay stable; rotating it makes stored Deriv tokens unreadable. Set Deriv OAuth redirects to `https://<origin>/api/deriv/oauth/callback`.
+
 ## Public trade sharing
 
 - `/share/[token]` is public and unauthenticated. `src/lib/share.ts` verifies an HMAC token from `src/lib/crypto.ts` (`signShareToken` / `verifyShareToken`) and loads only settled trades. Never add user ids, account ids, contract ids, or tokens to `SharedTrade`.
 - `POST /api/trades/[id]/share` requires the owning user and `isSameOrigin`, then returns the canonical share URL. Share links are deterministic, so the same trade always gets the same URL.
 - `src/lib/share-chart.ts` builds a deterministic candle replay from the trade's entry and exit. It is not broker tick history, so the public page labels it as reconstructed and shows the demo/simulated/real source.
 - `src/app/share/[token]/opengraph-image.tsx` renders the 1200×630 social preview with the same trade data. `generateMetadata` derives the canonical URL and OG image URL from the request host so WhatsApp previews work behind tunnels and in production.
-- `src/components/share/*` owns the public page, chart, and share buttons. `TradeDetailSheet` exposes the share action only after a trade settles.
+- `src/components/share/*` owns the public page, chart, and share buttons. `TradeDetailSheet` exposes the share action only after a trade settles. The public page shows a verified receipt strip (reference, source, contract, settlement time) and the canonical share URL is generated from `SOMNIA_PUBLIC_ORIGIN` when set.

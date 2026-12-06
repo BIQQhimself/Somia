@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientKey, isSameOrigin, rateLimit, startSession } from "@/lib/auth";
-import { createUser, findUserByEmail } from "@/lib/db";
+import { createUser, findUserByEmail, getPlatformSettings } from "@/lib/db";
 import { seedDemoWorkspace } from "@/lib/demo";
 
 export const runtime = "nodejs";
@@ -14,6 +14,10 @@ export async function POST(request: Request) {
   if (!rateLimit(clientKey(request, "demo"), 6, 10 * 60_000).ok) {
     return NextResponse.json({ error: "Too many demo sessions. Try again shortly." }, { status: 429 });
   }
+  const settings = getPlatformSettings();
+  if (!settings.demoEnabled) {
+    return NextResponse.json({ error: "Demo sessions are paused right now." }, { status: 403 });
+  }
 
   let email = "";
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -25,9 +29,9 @@ export async function POST(request: Request) {
     email,
     name: NAMES[Math.floor(Math.random() * NAMES.length)],
     passwordHash: null,
-    capital: 1000,
+    capital: settings.startingBalance,
   });
-  seedDemoWorkspace(userId);
+  seedDemoWorkspace(userId, settings.startingBalance);
   await startSession(userId);
 
   return NextResponse.json({ ok: true });

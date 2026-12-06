@@ -6,6 +6,7 @@ import type { AnalyticsTrade, ControlTrade, RiskSettings } from "./engine-v2/typ
 import { DEFAULT_RISK_SETTINGS, normalizeRiskSettings } from "./engine-v2/risk";
 import { DEFAULT_PARAMETERS } from "./engine-v2/tuning";
 import { BOTS } from "./bots";
+import { normalizePlatformSettings, type PlatformSettings } from "./platform";
 
 const DB_PATH = process.env.SOMNIA_DB_PATH || path.join(process.cwd(), ".data", "somnia.db");
 
@@ -23,6 +24,11 @@ function init() {
       email TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       password_hash TEXT,
+      role TEXT NOT NULL DEFAULT 'user',
+      status TEXT NOT NULL DEFAULT 'active',
+      last_login_at INTEGER,
+      suspended_at INTEGER,
+      suspended_reason TEXT,
       created_at INTEGER NOT NULL
     );
 
@@ -312,6 +318,22 @@ function init() {
     CREATE INDEX IF NOT EXISTS idx_engine_audit_created ON engine_audit(created_at);
   `);
 
+  const userColumns = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+  const userMigrations: Record<string, string> = {
+    role: "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'",
+    status: "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
+    last_login_at: "ALTER TABLE users ADD COLUMN last_login_at INTEGER",
+    suspended_at: "ALTER TABLE users ADD COLUMN suspended_at INTEGER",
+    suspended_reason: "ALTER TABLE users ADD COLUMN suspended_reason TEXT",
+  };
+  for (const [name, sql] of Object.entries(userMigrations)) {
+    if (!userColumns.some((column) => column.name === name)) db.exec(sql);
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_users_status ON users(status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+  `);
+
   const accountColumns = db
     .prepare("PRAGMA table_info(deriv_accounts)")
     .all() as Array<{ name: string }>;
@@ -559,6 +581,11 @@ export type UserRow = {
   email: string;
   name: string;
   password_hash: string | null;
+  role: "admin" | "user";
+  status: "active" | "suspended";
+  last_login_at: number | null;
+  suspended_at: number | null;
+  suspended_reason: string | null;
   created_at: number;
 };
 
@@ -787,12 +814,229 @@ export function getSessionUser(rawToken: string) {
     getDb().prepare("DELETE FROM sessions WHERE id = ?").run(id);
     return null;
   }
-  return findUserById(row.user_id) ?? null;
+  const user = findUserById(row.user_id);
+  if (!user || user.status !== "active") return null;
+  return user;
 }
 
 export function deleteSession(rawToken: string) {
   const id = crypto.createHash("sha256").update(rawToken).digest("hex");
   getDb().prepare("DELETE FROM sessions WHERE id = ?").run(id);
+}
+
+export function touchUserLogin(userId: string) {
+  getDb().prepare("UPDATE users SET last_login_at = ? WHERE id = ?").run(Date.now(), userId);
+}
+
+export function deleteSessionsForUser(userId: string) {
+  getDb().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+}
+
+export function listSessionsForUser(userId: string) {
+  return getDb()
+    .prepare("SELECT id, created_at, expires_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC")
+    .all(userId) as Array<{ id: string; created_at: number; expires_at: number }>;
+}
+
+export function setUserStatus(
+  userId: string,
+  status: "active" | "suspended",
+  reason = ""
+) {
+  getDb()
+    .prepare(
+      "UPDATE users SET status = ?, suspended_at = ?, suspended_reason = ? WHERE id = ?"
+    )
+    .run(status, status === "suspended" ? Date.now() : null, status === "suspended" ? reason : "", userId);
+}
+
+export function setUserRole(userId: string, role: "admin" | "user") {
+  getDb().prepare("UPDATE users SET role = ? WHERE id = ?").run(role, userId);
+}
+
+export function setUserPassword(userId: string, passwordHash: string) {
+  getDb().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, userId);
+}
+
+export type AdminUserRow = UserRow & {
+  capital: number;
+  starting_balance: number;
+  onboarded: number;
+  sessions: number;
+  active_runs: number;
+  total_runs: number;
+  trades: number;
+  pnl: number;
+  turnover: number;
+  open_trades: number;
+  last_trade_at: number | null;
+  deriv_accounts: number;
+  deriv_balance: number;
+  unread: number;
+};
+
+const ADMIN_USER_SELECT = `
+  SELECT u.*, COALESCE(p.capital, 0) AS capital,
+    COALESCE(p.starting_balance, 0) AS starting_balance,
+    COALESCE(p.onboarded, 0) AS onboarded,
+    (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions,
+    (SELECT COUNT(*) FROM bot_runs r WHERE r.user_id = u.id AND r.status = 'running') AS active_runs,
+    (SELECT COUNT(*) FROM bot_runs r WHERE r.user_id = u.id) AS total_runs,
+    (SELECT COUNT(*) FROM trades t WHERE t.user_id = u.id AND t.closed_at IS NOT NULL) AS trades,
+    (SELECT COALESCE(SUM(t.pnl), 0) FROM trades t WHERE t.user_id = u.id AND t.closed_at IS NOT NULL) AS pnl,
+    (SELECT COALESCE(SUM(t.stake), 0) FROM trades t WHERE t.user_id = u.id AND t.closed_at IS NOT NULL) AS turnover,
+    (SELECT COUNT(*) FROM trades t WHERE t.user_id = u.id AND t.closed_at IS NULL) AS open_trades,
+    (SELECT MAX(t.closed_at) FROM trades t WHERE t.user_id = u.id) AS last_trade_at,
+    (SELECT COUNT(*) FROM deriv_trading_accounts d WHERE d.user_id = u.id AND d.status = 'active') AS deriv_accounts,
+    (SELECT COALESCE(MAX(d.balance), 0) FROM deriv_trading_accounts d WHERE d.user_id = u.id) AS deriv_balance,
+    (SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.read = 0) AS unread
+  FROM users u
+  LEFT JOIN profiles p ON p.user_id = u.id
+`;
+
+function adminUserWhere(input: { query?: string; status?: string; role?: string }) {
+  const where: string[] = [];
+  const params: Array<string | number> = [];
+  if (input.query?.trim()) {
+    const term = `%${input.query.trim()}%`;
+    where.push("(u.email LIKE ? OR u.name LIKE ? OR u.id LIKE ?)");
+    params.push(term, term, term);
+  }
+  if (input.status && input.status !== "all") {
+    where.push("u.status = ?");
+    params.push(input.status);
+  }
+  if (input.role && input.role !== "all") {
+    where.push("u.role = ?");
+    params.push(input.role);
+  }
+  return { where, params };
+}
+
+export function listAdminUsers(input: {
+  query?: string;
+  status?: string;
+  role?: string;
+  limit?: number;
+}) {
+  const { where, params } = adminUserWhere(input);
+  const limit = Math.min(Math.max(input.limit ?? 100, 1), 500);
+  return getDb()
+    .prepare(
+      `${ADMIN_USER_SELECT}
+       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+       ORDER BY u.created_at DESC LIMIT ?`
+    )
+    .all(Date.now(), ...params, limit) as AdminUserRow[];
+}
+
+export function getAdminUserSummary(userId: string) {
+  return getDb()
+    .prepare(`${ADMIN_USER_SELECT} WHERE u.id = ? LIMIT 1`)
+    .get(Date.now(), userId) as AdminUserRow | undefined;
+}
+
+export type AdminTradeRow = TradeRow & {
+  user_email: string;
+  user_name: string;
+  bot_slug: string | null;
+  run_status: string | null;
+};
+
+export function listAdminTrades(input: {
+  query?: string;
+  environment?: string;
+  outcome?: string;
+  state?: string;
+  limit?: number;
+}) {
+  const where: string[] = [];
+  const params: Array<string | number> = [];
+  if (input.query?.trim()) {
+    const term = `%${input.query.trim()}%`;
+    where.push("(t.id LIKE ? OR u.email LIKE ? OR u.name LIKE ? OR t.symbol LIKE ? OR r.bot_slug LIKE ?)");
+    params.push(term, term, term, term, term);
+  }
+  if (input.environment && input.environment !== "all") {
+    where.push("t.environment = ?");
+    params.push(input.environment);
+  }
+  if (input.outcome && input.outcome !== "all") {
+    where.push("t.outcome = ?");
+    params.push(input.outcome);
+  }
+  if (input.state === "open") where.push("t.closed_at IS NULL");
+  if (input.state === "closed") where.push("t.closed_at IS NOT NULL");
+  const limit = Math.min(Math.max(input.limit ?? 100, 1), 500);
+  return getDb()
+    .prepare(
+      `SELECT t.*, u.email AS user_email, u.name AS user_name, r.bot_slug, r.status AS run_status
+       FROM trades t
+       JOIN users u ON u.id = t.user_id
+       LEFT JOIN bot_runs r ON r.id = t.run_id
+       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+       ORDER BY t.opened_at DESC LIMIT ?`
+    )
+    .all(...params, limit) as AdminTradeRow[];
+}
+
+export type AdminRunRow = RunRow & {
+  user_email: string;
+  user_name: string;
+  open_trades: number;
+};
+
+export function listAdminRuns(input: { status?: string; query?: string; limit?: number }) {
+  const where: string[] = [];
+  const params: Array<string | number> = [];
+  if (input.status && input.status !== "all") {
+    where.push("r.status = ?");
+    params.push(input.status);
+  }
+  if (input.query?.trim()) {
+    const term = `%${input.query.trim()}%`;
+    where.push("(u.email LIKE ? OR u.name LIKE ? OR r.bot_slug LIKE ? OR r.id LIKE ?)");
+    params.push(term, term, term, term);
+  }
+  const limit = Math.min(Math.max(input.limit ?? 100, 1), 500);
+  return getDb()
+    .prepare(
+      `SELECT r.*, u.email AS user_email, u.name AS user_name,
+        (SELECT COUNT(*) FROM trades t WHERE t.run_id = r.id AND t.closed_at IS NULL) AS open_trades
+       FROM bot_runs r JOIN users u ON u.id = r.user_id
+       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+       ORDER BY r.started_at DESC LIMIT ?`
+    )
+    .all(...params, limit) as AdminRunRow[];
+}
+
+export type AdminRiskEventRow = NotificationRow & { user_email: string; user_name: string };
+
+export function listAdminRiskEvents(limit = 40) {
+  return getDb()
+    .prepare(
+      `SELECT n.*, u.email AS user_email, u.name AS user_name
+       FROM notifications n JOIN users u ON u.id = n.user_id
+       WHERE n.kind IN ('risk', 'stopped')
+       ORDER BY n.created_at DESC LIMIT ?`
+    )
+    .all(Math.min(Math.max(limit, 1), 200)) as AdminRiskEventRow[];
+}
+
+export function getPlatformSettings(): PlatformSettings {
+  const raw = getMeta("platform_settings");
+  if (!raw) return normalizePlatformSettings(null);
+  try {
+    return normalizePlatformSettings(JSON.parse(raw) as Partial<PlatformSettings>);
+  } catch {
+    return normalizePlatformSettings(null);
+  }
+}
+
+export function savePlatformSettings(input: Partial<PlatformSettings>) {
+  const next = normalizePlatformSettings({ ...getPlatformSettings(), ...input });
+  setMeta("platform_settings", JSON.stringify(next));
+  return next;
 }
 
 // ---------------- Profile ----------------

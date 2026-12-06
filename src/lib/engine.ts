@@ -5,6 +5,7 @@ import {
   countTradesSince,
   closeControlTrade,
   getActiveParameterSet,
+  getPlatformSettings,
   getProfile,
   getRunRiskSettings,
   getRun,
@@ -952,7 +953,8 @@ async function processRunInner(run: RunRow) {
   }
 
   const settings = getRunRiskSettings(run.id, run.user_id);
-  const selection = selectionForRun(current, bot, now, Math.max(bot.minPayout, settings.minPayout));
+  const platformFloor = getPlatformSettings().minPayout;
+  const selection = selectionForRun(current, bot, now, Math.max(bot.minPayout, settings.minPayout, platformFloor));
   if (!selection) {
     updateRun(run.id, {
       next_trade_at: now + Math.max(2500, Math.round(bot.intervalSec * 400)),

@@ -7,7 +7,7 @@ import {
   startSession,
   verifyPassword,
 } from "@/lib/auth";
-import { findUserByEmail } from "@/lib/db";
+import { findUserByEmail, touchUserLogin } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -34,7 +34,14 @@ export async function POST(request: Request) {
   if (!user || !valid) {
     return NextResponse.json({ error: "Those details don't match an account." }, { status: 401 });
   }
+  if (user.status !== "active") {
+    return NextResponse.json(
+      { error: "This account is paused. Contact Somnia support." },
+      { status: 403 }
+    );
+  }
 
   await startSession(user.id);
+  touchUserLogin(user.id);
   return NextResponse.json({ ok: true });
 }
