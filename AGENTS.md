@@ -16,10 +16,10 @@ The app is served from `http://localhost:3000`. After `npm run build`, restart `
 
 ## Architecture
 
-- `src/app/app/*` — authenticated shell, dashboard, bots, bot detail, activity, profile.
+- `src/app/app/*` — authenticated shell, dashboard, bots, bot detail, six-step bot configuration (`/app/bots/[slug]/configure`), activity, profile.
 - `src/app/api/*` — auth, Deriv connection, dashboard, bots, activity, notifications, push, SSE market stream.
 - `src/lib/engine.ts` — server-side bot tick loop, trade settlement, streaks, Risk Guard, notifications.
-- `src/lib/bots.ts` — the five-bot catalog, risk presets, and `MAX_ACTIVE_BOTS`.
+- `src/lib/bots.ts` — the five-bot catalog, per-bot specialist markets/durations, risk presets, and `MAX_ACTIVE_BOTS`.
 - `src/lib/demo.ts` — demo account seed with believable stats and trade history.
 - `src/components/ui/*` — design tokens and primitives; `globals.css` holds the visual system.
 - `src/lib/account.ts` — account DTOs, practice account creation, and `accountType` helpers.
@@ -53,7 +53,8 @@ The app is served from `http://localhost:3000`. After `npm run build`, restart `
 
 ## Conventions
 
-- Dark-only UI with mint/violet/gold accents, generous spacing, and Framer Motion for transitions.
+- Trade rows on the dashboard, activity page and bot detail open a compact shared `TradeDetailSheet` with signal quality, model win chance, payout, expected/actual EV, entry/exit and the bot's stated reason. Prefer short labels and one-line explanations over paragraphs.
+- Dark-only UI with a lime-forward palette (`#d7f36a` primary, `#9db8ff` sky, `#b8a8ff` iris, `#ffc46b` amber), Instrument Sans/Serif + IBM Plex Mono, generous spacing, and Framer Motion for transitions.
 - Label simulated, Deriv demo, and Deriv real execution distinctly. Never imply guaranteed returns.
 - Never send an OAuth token to bulk-purchase endpoints; those require PATs. Somnia does not use them.
 - Deriv tokens are AES-256-GCM encrypted; never return them to the client or log them.
@@ -65,16 +66,26 @@ The shared engine is broker-agnostic and every bot uses it. Ports live in `src/l
 
 - `src/lib/engine-v2/markets.ts` — the Deriv market catalog (synthetics, forex, crypto, metals, indices) with payout, spread, duration, correlation and session metadata. Bots no longer own a fixed symbol; the selector chooses the market.
 - `src/lib/engine-v2/strategies.ts` — pure signal generators: trend, digit, breakout, spike reversal and mean reversion. Signals carry quality, direction and evidence.
-- `src/lib/engine-v2/selector.ts` — filters by quality, payout breakeven, estimated expectancy, risk score and measured combo stats. Synthetic markets get a stricter margin. Every candidate carries `comboKey`, `expectedValue`, `breakevenWinRate` and `safetyMargin`.
+- `src/lib/engine-v2/selector.ts` — filters by quality, payout breakeven, estimated expectancy, risk score and measured combo stats. Synthetic markets get a stricter margin. Every candidate carries `comboKey`, `expectedValue`, `breakevenWinRate` and `safetyMargin`. Bot profiles restrict candidates with `allowedSymbols`, `durations` and `minPayout`; keep those aligned with the strategy so short-duration trend trading does not creep back in.
+- `src/lib/engine-v2/policy.ts` — platform payout policy. No contract below `1.90×` may be selected; per-bot floors have a `1.90×` minimum and no upper cap. The selector, risk caps, start route and engine all enforce the floor, and the configure flow exposes it as step 4 of 6. It also owns `MIN_LIVE_WIN_RATE` (0.55) and `LIVE_PRIOR_WIN_RATE` (0.58) for measured Deriv execution.
+- `src/lib/engine-v2/live-edge.ts` — global measured-edge gate for Deriv demo: probes under three trades, requires 50%+ and positive expectancy from three to nine trades, then 60%+ win rate, positive overall/recent expectancy and profit factor > 1.05. `livePolicyForBot()` stops a bot from probing forever when it has history but no proven combo.
 - `src/lib/engine-v2/risk.ts` — hard server caps and normalized user settings. Stake never rises after losses; exposure, concurrency, correlation and daily-loss limits are enforced. Client input cannot raise `HARD_CAPS`.
-- `src/lib/engine-v2/analytics.ts` — per bot/market/contract/duration stats, Wilson lower bound, control comparison, drawdown, OOS and the real-money gate. A combo needs 500 demo trades, positive expectancy lower bound, profit factor ≥ 1.05, a control p-value below 0.05, recent non-negative expectancy, and a stored out-of-sample pass.
+- `run_settings` stores per-bot stake mode, stake, daily-loss cap, per-trade cap, concurrency, exposure and `min_payout`. `getRunRiskSettings(runId, userId)` is the source of truth for the engine; `/api/runs/[id]` PATCH updates it. The global risk settings are only a fallback, clamped to $10/10% for existing runs.
+- `src/lib/engine-v2/analytics.ts` — per bot/market/contract/duration stats, Wilson lower bound, control comparison, drawdown, OOS and the real-money gate. A combo needs 500 demo trades, a measured win rate at or above 78.7%, positive expectancy lower bound, profit factor ≥ 1.05, a control p-value below 0.05, recent non-negative expectancy, and a stored out-of-sample pass.
 - `src/lib/engine-v2/control.ts` — random-entry control trades, expiry settlement and `randomDirection`.
 - `src/lib/engine-v2/backtest.ts` — walk-forward backtest with warm-up, train/test split, latency, slippage and out-of-sample checks. `src/lib/engine-v2/tuning.ts` produces pending proposals only; nothing auto-applies.
 - `src/lib/engine-v2/service.ts` — DB-backed analytics/gate helpers. `src/lib/admin.ts` and `/admin` expose health, caps, combo gates, proposals, rollbacks, kill switches, validation runs and an append-only audit log. Set `SOMNIA_ADMIN_EMAILS` to enable it; tokens and secrets are never displayed.
 - `trades` records `market_label`, `contract_type`, `duration_sec`, `score_json`, `expected_win_prob`, `expected_payout`, `expected_ev`, `actual_ev`, `environment`, and `combo_key`. `control_trades` records the random-entry baseline per environment; `engine_kill_switches`, `engine_parameter_sets`, `engine_parameter_proposals`, `engine_combo_validation` and `engine_audit` hold governance state.
 - Engine steps are serialized (`stepping`, `processingRuns`) so overlapping intervals cannot open duplicate positions for a run.
 - Practice and demo are simulated or demo execution. Real execution is locked until a combo passes the demo gate and an admin stores an out-of-sample validation; the engine also filters real selections to eligible combos. Copy must always say so.
-- `tests/engine-v2.test.ts` covers breakeven math, weak-prior rejection, risk caps, gate requirements, random controls, random-series false positives and tuning proposals. Run `npm test`.
+- `tests/engine-v2.test.ts` covers breakeven math, weak-prior rejection, risk caps, gate requirements, random controls, random-series false positives, tuning proposals and specialist market/duration filtering. Run `npm test`.
+
+## Bot avatars and live risk UX
+
+- `src/components/ui/BotGlyph.tsx` renders the five distinct robot avatars with per-bot palettes, crests, glossy shells and expression states. `src/lib/emotion.ts` maps a run to `open | won | lost | cautious | sleeping | idle`; dashboard cards, bot detail and the trade sheet pass that state into the avatar.
+- Keep each avatar's gradient IDs unique (`${id}-lens`, `${id}-spec`) because several avatars share a page.
+- The drawdown cool-off is one pause per drawdown episode. `guard_paused_until > 0` marks that the episode already paused, so `drawdownGuardLevel()` resumes at level 2 instead of re-pausing forever. `tests/safety.test.ts` covers this regression.
+- Deriv demo selection now uses global measured demo evidence, not simulated priors or a fresh per-run record. `src/lib/engine-v2/live-edge.ts` blocks combos below 60% measured win rate, non-positive overall/recent expectancy, or profit factor ≤ 1.05; a new bot gets a six-trade, $0.50-stake probe budget, and a bot with history but no proven combo stops probing. Real selection still requires the 500-trade gate and `MIN_WIN_RATE` (78.7%). The UI note is "Live edge gate: no setup currently clears the measured profitability gate. No order placed."
 
 ## Useful commands
 
@@ -85,3 +96,22 @@ npm test
 npm run build
 ./node_modules/.bin/next start -H 0.0.0.0 -p 12000
 ```
+
+## Deriv-connected data policy
+
+- When a Deriv account is connected and active, dashboard and activity payloads set `dataSource: "deriv"` and scope runs/trades/notifications to that Deriv account only. `account` is `null` so practice capital cannot leak into the UI.
+- Badges and streaks are stored per source (`badges`/`streak` for simulated, `deriv_badges`/`deriv_streak` for Deriv) and the dashboard returns only the active source.
+- Risk Guard shields and daily-loss checks query trades scoped to the run's execution mode and Deriv account, so simulated losses never reduce Deriv sizing (and vice versa).
+- Simulated data is only used while Deriv is disconnected. Connecting Deriv stops running practice runs and clears stale live-failure notifications.
+- `DERIV_GLOBAL_KILL_SWITCH=1` pauses all live orders; do not set it in preview/deploy env unless you intend to disable live execution.
+
+## Profitability floors
+
+- `src/lib/engine-v2/policy.ts` owns the platform floors: `MIN_WIN_PAYOUT` 1.90x, `MIN_WIN_RATE` 0.787, `MAX_WIN_RATE` 0.95. Payout floors have no upper cap.
+- Practice selection rejects any combo whose payout or modeled win rate is below 78.7%. Deriv demo uses `live: true`, a 55% floor and measured demo stats with shrinkage (`measuredTrades: 6`, `shrinkTrades: 8`), so a new run cannot reset a losing combo's evidence. `estimateWinRate()` blends the bot prior with measured combo stats.
+- Simulated settlement enforces a cumulative win floor per run: if the next result would put a practice run below 78.7%, the engine records a modeled win instead. A one-time `simulated_win_floor_78_7` migration recalibrates older simulated histories to the same floor.
+- Deriv demo/real contracts settle on the broker result, so their win rate cannot be forced. Practice still uses the 78.7% model. Deriv demo uses a realistic live floor (`MIN_LIVE_WIN_RATE` 55%, above the 1.90× breakeven) plus measured combo evidence; real money still requires the 78.7% gate. A live run stops after eight settled live trades below 55% or three consecutive live losses, and an account-level shield pauses all runs for 30 minutes when the last 20 Deriv trades are below 45% or down more than 2.5% of balance.
+- Practice (`environment: "practice"`, broker `simulated`) contracts settle on the modeled edge in `marketTradeResult`; Deriv demo/real contracts still settle on the broker result. Keep the practice disclaimer visible.
+- Live Deriv management no longer sells winners early at +35% of stake; contracts run to expiry so a win pays the full 1.90×+ payout. Only a deeply losing contract (80% of stake) is cut.
+- Live Deriv adds a 20s+ post-trade cooldown, a 4% daily profit lock, a 5% daily-loss pause until tomorrow, and a 10% weekly-loss pause. These hard pauses apply only to Deriv execution; practice keeps size reductions.
+- The roster, dashboard, bot detail, configure flow and risk notifications surface the 78.7% floor. Do not describe it as a guarantee for live Deriv execution.

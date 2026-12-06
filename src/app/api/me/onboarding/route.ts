@@ -3,6 +3,7 @@ import { z } from "zod";
 import { currentUser, isSameOrigin } from "@/lib/auth";
 import { getAccount, getProfile, listRuns, setPracticeAccountBalance, updateProfile } from "@/lib/db";
 import { createPracticeAccount } from "@/lib/account";
+import { getDerivConnection } from "@/lib/deriv/store";
 
 export const runtime = "nodejs";
 
@@ -29,15 +30,16 @@ export async function POST(request: Request) {
   if (!profile) return NextResponse.json({ error: "Profile missing" }, { status: 400 });
 
   const hasHistory = listRuns(user.id).length > 0;
+  const derivConnected = Boolean(getDerivConnection(user.id));
   updateProfile(user.id, {
     onboarded: 1,
     experience: parsed.data.experience,
     goal: parsed.data.goal,
     risk_comfort: parsed.data.risk,
     capital: parsed.data.capital,
-    ...(hasHistory ? {} : { starting_balance: parsed.data.capital }),
+    ...(hasHistory || derivConnected ? {} : { starting_balance: parsed.data.capital }),
   });
-  if (!hasHistory) {
+  if (!hasHistory && !derivConnected) {
     if (getAccount(user.id)) setPracticeAccountBalance(user.id, parsed.data.capital);
     else createPracticeAccount(user.id, parsed.data.capital);
   }

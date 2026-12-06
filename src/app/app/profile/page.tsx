@@ -225,21 +225,26 @@ export default function ProfilePage() {
 
   const roi = stats.startingBalance ? (stats.totalPnl / stats.startingBalance) * 100 : 0;
   const activeDeriv = data.deriv.accounts.find((item) => item.accountId === data.deriv.activeAccountId);
+  const currency = activeDeriv?.currency ?? "USD";
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <span className="relative grid size-16 place-items-center rounded-[22px] bg-gradient-to-br from-mint/25 to-violet/35 text-[18px] font-semibold text-white ring-1 ring-white/15">
+    <div className="space-y-9">
+      <header className="flex flex-col gap-6 border-b border-white/[0.07] pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-center gap-5">
+          <span className="relative grid size-[76px] place-items-center rounded-[26px] border border-white/10 bg-[linear-gradient(145deg,rgba(215,243,106,0.32),rgba(184,168,255,0.26))] text-[21px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
             {initials(data.user.name)}
-            <span className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-[#05060a] bg-mint text-[#03221a]">
+            <span className="absolute -bottom-1.5 -right-1.5 grid size-6 place-items-center rounded-full border-2 border-[#06070b] bg-mint text-[#12160a]">
               <Check size={12} strokeWidth={3} />
             </span>
           </span>
           <div>
-            <p className="kicker mb-1.5">Your account</p>
-            <h1 className="display text-[28px] leading-none text-white">{data.user.name}</h1>
-            <p className="mt-1.5 text-[12px] text-muted">{data.user.email}</p>
+            <p className="kicker mb-2">Control room / account</p>
+            <h1 className="display text-[32px] leading-none text-white sm:text-[38px]">{data.user.name}</h1>
+            <p className="mt-2 text-[12px] text-muted">{data.user.email}</p>
+            <p className="mt-2 flex items-center gap-2 font-mono text-[8.5px] uppercase tracking-[0.12em] text-faint">
+              <span className="live-dot !size-1" />
+              {activeDeriv ? `Deriv ${activeDeriv.accountType} / ${activeDeriv.accountId}` : "Practice mode"}
+            </p>
           </div>
         </div>
         <button onClick={signOut} className="btn btn-ghost h-10 self-start px-4 text-[12px] sm:self-auto">
@@ -247,43 +252,40 @@ export default function ProfilePage() {
         </button>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="card p-4">
-          <p className="kicker !text-[9px]">Balance</p>
-          <p className="num mt-2 text-[20px] font-semibold text-white">
-            {money(stats.balance, activeDeriv?.currency ?? "USD")}
-          </p>
-          <p className="mt-1 text-[10px] text-faint">
-            {activeDeriv ? `Deriv ${activeDeriv.accountType}` : "simulated"}
-          </p>
+      <section className="border-y border-white/[0.07]">
+        <div className="grid grid-cols-2 sm:grid-cols-4">
+          <div className="border-b border-r border-white/[0.07] px-4 py-4 sm:border-b-0 sm:px-5">
+            <p className="kicker">Balance</p>
+            <p className="num mt-2 text-[21px] font-medium text-white">{money(stats.balance, currency)}</p>
+            <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+              {activeDeriv ? `Deriv ${activeDeriv.accountType}` : "simulated"}
+            </p>
+          </div>
+          <div className="border-b border-white/[0.07] px-4 py-4 sm:border-b-0 sm:border-r sm:px-5">
+            <p className="kicker">All-time</p>
+            <p className={cn("num mt-2 text-[21px] font-medium", stats.totalPnl >= 0 ? "text-mint" : "text-rose")}>
+              {money(stats.totalPnl, currency, true)}
+            </p>
+            <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+              {roi >= 0 ? "+" : ""}{roi.toFixed(1)}% return
+            </p>
+          </div>
+          <div className="border-r border-white/[0.07] px-4 py-4 sm:px-5">
+            <p className="kicker">Started with</p>
+            <p className="num mt-2 text-[21px] font-medium text-white">{money(stats.startingBalance, currency)}</p>
+            <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+              {activeDeriv ? "estimated" : "practice capital"}
+            </p>
+          </div>
+          <div className="px-4 py-4 sm:px-5">
+            <p className="kicker">Streak</p>
+            <p className="num mt-2 flex items-center gap-1.5 text-[21px] font-medium text-white">
+              {stats.streak} <Flame size={14} className="text-gold" />
+            </p>
+            <p className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">longest {profile.longestStreak}</p>
+          </div>
         </div>
-        <div className="card p-4">
-          <p className="kicker !text-[9px]">All-time</p>
-          <p className={cn("num mt-2 text-[20px] font-semibold", stats.totalPnl >= 0 ? "text-mint" : "text-rose")}>
-            {money(stats.totalPnl, "USD", true)}
-          </p>
-          <p className="mt-1 text-[10px] text-faint">
-            {roi >= 0 ? "+" : ""}
-            {roi.toFixed(1)}%
-          </p>
-        </div>
-        <div className="card p-4">
-          <p className="kicker !text-[9px]">Started with</p>
-          <p className="num mt-2 text-[20px] font-semibold text-white">
-            {money(stats.startingBalance, activeDeriv?.currency ?? "USD")}
-          </p>
-          <p className="mt-1 text-[10px] text-faint">
-            {activeDeriv ? "estimated starting balance" : "practice capital"}
-          </p>
-        </div>
-        <div className="card p-4">
-          <p className="kicker !text-[9px]">Streak</p>
-          <p className="num mt-2 flex items-center gap-1.5 text-[20px] font-semibold text-white">
-            {stats.streak} <Flame size={14} className="text-gold" />
-          </p>
-          <p className="mt-1 text-[10px] text-faint">longest {profile.longestStreak}</p>
-        </div>
-      </div>
+      </section>
 
       <RiskSettingsCard />
 
@@ -412,32 +414,26 @@ export default function ProfilePage() {
         </section>
       </div>
 
-      <section className="card p-5 sm:p-6">
-        <div className="flex items-end justify-between gap-3">
+      <section>
+        <div className="flex flex-col gap-3 border-b border-white/[0.07] pb-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="kicker">Trophy case</p>
-            <h2 className="mt-1.5 text-[16px] font-semibold text-white">
+            <h2 className="display mt-2 text-[24px] font-semibold text-white">
               {profile.badges.length} of {BADGES.length} unlocked
             </h2>
           </div>
-          <span className="text-[10.5px] text-faint">One more milestone tonight?</span>
+          <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-faint">One more milestone tonight?</span>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
           {BADGES.map((badge) => {
             const has = profile.badges.includes(badge.id);
             return (
-              <div
-                key={badge.id}
-                className={cn(
-                  "relative rounded-2xl border p-3.5",
-                  has ? "border-white/10 bg-white/[0.035]" : "border-white/[0.05] bg-white/[0.015]"
-                )}
-              >
+              <div key={badge.id} className="flex items-start gap-3 border-b border-white/[0.06] py-4">
                 <span
                   className={cn(
-                    "grid size-9 place-items-center rounded-xl border",
-                    has ? "" : "border-white/[0.05] text-white/15"
+                    "grid size-10 shrink-0 place-items-center rounded-full border",
+                    has ? "" : "border-white/[0.06] bg-white/[0.015] text-white/15"
                   )}
                   style={
                     has
@@ -449,22 +445,20 @@ export default function ProfilePage() {
                       : undefined
                   }
                 >
-                  {has ? <BadgeIcon badge={badge} size={16} /> : <Lock size={13} />}
+                  {has ? <BadgeIcon badge={badge} size={17} /> : <Lock size={13} />}
                 </span>
-                <p className={cn("mt-3 text-[11.5px] font-medium", has ? "text-white" : "text-white/30")}>
-                  {badge.name}
-                </p>
-                <p className="mt-0.5 text-[9.5px] leading-relaxed text-faint">{badge.description}</p>
-                {has ? (
-                  <span className="absolute right-2.5 top-2.5 size-1.5 rounded-full bg-mint" />
-                ) : null}
+                <div className="min-w-0">
+                  <p className={cn("text-[12px] font-medium", has ? "text-white" : "text-white/30")}>{badge.name}</p>
+                  <p className="mt-1 text-[9.5px] leading-relaxed text-faint">{badge.description}</p>
+                </div>
+                {has ? <span className="ml-auto mt-1 size-1.5 shrink-0 rounded-full bg-mint" /> : null}
               </div>
             );
           })}
         </div>
       </section>
 
-      <section className="card p-5">
+      <section className="card p-5 sm:p-6">
         <div className="flex items-center justify-between">
           <div>
             <p className="kicker">Your setup</p>
@@ -482,7 +476,7 @@ export default function ProfilePage() {
             ["Experience", setupLabel(profile.experience)],
             ["Goal", setupLabel(profile.goal)],
             ["Comfort", profile.riskComfort ?? "—"],
-            ["Capital", money(profile.capital, "USD")],
+            [activeDeriv ? "Deriv balance" : "Capital", money(activeDeriv?.balance ?? profile.capital, currency)],
           ].map(([label, value]) => (
             <div key={label} className="rounded-xl border border-white/[0.05] bg-white/[0.025] px-3 py-2.5">
               <p className="text-[8.5px] uppercase tracking-[0.12em] text-faint">{label}</p>

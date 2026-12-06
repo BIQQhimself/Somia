@@ -11,7 +11,7 @@ export function RiskBadge({ risk, className }: { risk: RiskTier; className?: str
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.1em]",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[8px] font-medium uppercase tracking-[0.1em]",
         tone,
         className
       )}
@@ -34,7 +34,7 @@ export function LivePill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.1em]",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[8px] font-medium uppercase tracking-[0.1em]",
         running
           ? "border-mint/20 bg-mint/[0.08] text-mint"
           : "border-white/10 bg-white/[0.04] text-muted",
@@ -62,12 +62,36 @@ export function GuardPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-violet/25 bg-violet/10 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#b9adff]",
+        "inline-flex items-center gap-1.5 rounded-full border border-violet/25 bg-violet/10 px-2.5 py-1 font-mono text-[8px] font-medium uppercase tracking-[0.1em] text-[#c9c0ff]",
         className
       )}
     >
       <span className="size-1.5 rounded-full bg-current" />
       {paused ? "Cooling off" : label ?? (level >= 2 ? "Defensive" : "Shielding")}
+    </span>
+  );
+}
+
+
+export function FloorPill({
+  pct = 78.7,
+  label,
+  className,
+}: {
+  pct?: number;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border border-mint/20 bg-mint/[0.07] px-2.5 py-1 font-mono text-[8px] font-medium uppercase tracking-[0.1em] text-mint",
+        className
+      )}
+      title={`Every entry must model at least ${pct.toFixed(1)}% win probability`}
+    >
+      <span className="size-1.5 rounded-full bg-current" />
+      {label ?? `${pct.toFixed(1)}% floor`}
     </span>
   );
 }
@@ -83,7 +107,7 @@ export function SourceBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium tracking-wide text-muted",
+        "inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 font-mono text-[8px] font-medium uppercase tracking-[0.1em] text-muted",
         className
       )}
       title={
@@ -114,7 +138,7 @@ export function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        "h-8 rounded-full border px-3.5 text-[12px] font-medium transition-colors",
+        "h-8 rounded-full border px-3.5 font-mono text-[9px] font-medium uppercase tracking-[0.1em] transition-colors",
         active
           ? "border-white/20 bg-white/[0.12] text-white"
           : "border-white/[0.07] bg-white/[0.03] text-muted hover:text-white",

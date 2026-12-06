@@ -3,6 +3,7 @@ import {
   getAccount,
   getProfile,
   getRiskSettings,
+  getRunRiskSettings,
   listNotifications,
   listOpenTradesForRun,
   listRecentTrades,
@@ -67,14 +68,53 @@ export function buildDashboard(user: { id: string; name: string; email: string }
   const startingBalance = profile?.starting_balance ?? 1000;
   const deriv = buildDerivDTO(user.id);
   const activeDeriv = deriv.accounts.find((item) => item.accountId === deriv.activeAccountId) ?? null;
-  const activeRuns = runs.filter((run) => run.status === "running");
-  const activeLiveRuns = activeRuns.filter(
-    (run) => run.execution_mode === "deriv" && run.deriv_account_id === activeDeriv?.accountId
-  );
-  const scopedDeriv = activeLiveRuns.length ? activeDeriv : null;
-  const scopedTrades = scopedDeriv
-    ? trades.filter((trade) => trade.broker === "deriv" && trade.account_id === scopedDeriv.accountId)
+  const derivConnected = deriv.status === "connected" && Boolean(activeDeriv);
+  const scopedDeriv = derivConnected ? activeDeriv : null;
+  const scopedRuns = derivConnected
+    ? runs.filter(
+        (run) =>
+          run.execution_mode === "deriv" &&
+          (!activeDeriv || run.deriv_account_id === activeDeriv.accountId)
+      )
+    : runs.filter((run) => run.execution_mode !== "deriv");
+  const scopedTrades = derivConnected
+    ? trades.filter(
+        (trade) =>
+          trade.broker === "deriv" &&
+          (!activeDeriv || trade.account_id === activeDeriv.accountId)
+      )
     : trades.filter((trade) => trade.broker !== "deriv");
+  const activeRuns = scopedRuns.filter((run) => run.status === "running");
+  const scopedRunIds = new Set(scopedRuns.map((run) => run.id));
+  const visibleNotifications = derivConnected
+    ? notifications.filter((notification) => {
+        const meta = JSON.parse(notification.meta || "{}") as {
+          seeded?: boolean;
+          runId?: string;
+          source?: "simulated" | "deriv";
+        };
+        if (meta.seeded) return false;
+        if (meta.source === "simulated") return false;
+        if (
+          !meta.source &&
+          !meta.runId &&
+          (notification.kind === "badge" ||
+            notification.kind === "streak" ||
+            notification.kind === "risk")
+        ) {
+          return false;
+        }
+        if (meta.runId && !scopedRunIds.has(meta.runId)) return false;
+        return true;
+      })
+    : notifications;
+  const scopedBadges = JSON.parse(
+    (derivConnected ? profile?.deriv_badges : profile?.badges) || "[]"
+  ) as string[];
+  const scopedStreak = derivConnected ? profile?.deriv_streak ?? 0 : profile?.streak ?? 0;
+  const scopedLongestStreak = derivConnected
+    ? profile?.deriv_longest_streak ?? 0
+    : profile?.longest_streak ?? 0;
   const scopedTotalPnl = Math.round(scopedTrades.reduce((sum, trade) => sum + trade.pnl, 0) * 100) / 100;
   const totalPnl = scopedTotalPnl;
   const scopedStartingBalance = scopedDeriv
@@ -106,16 +146,17 @@ export function buildDashboard(user: { id: string; name: string; email: string }
       experience: profile?.experience ?? null,
       goal: profile?.goal ?? null,
       riskComfort: profile?.risk_comfort ?? null,
-      capital: profile?.capital ?? startingBalance,
-      startingBalance,
-      streak: profile?.streak ?? 0,
-      longestStreak: profile?.longest_streak ?? 0,
-      badges: JSON.parse(profile?.badges || "[]") as string[],
+      capital: scopedDeriv ? scopedDeriv.balance : profile?.capital ?? startingBalance,
+      startingBalance: derivConnected ? scopedStartingBalance : startingBalance,
+      streak: scopedStreak,
+      longestStreak: scopedLongestStreak,
+      badges: scopedBadges,
       notifyPush: Boolean(profile?.notify_push),
       riskSettings: getRiskSettings(user.id),
     },
-    account: account ? toAccountDTO(account) : null,
+    account: derivConnected ? null : account ? toAccountDTO(account) : null,
     deriv,
+    dataSource: derivConnected ? ("deriv" as const) : ("simulated" as const),
     stats: {
       balance: scopedDeriv ? scopedDeriv.balance : Math.round((startingBalance + totalPnl) * 100) / 100,
       startingBalance: scopedStartingBalance,
@@ -126,14 +167,14 @@ export function buildDashboard(user: { id: string; name: string; email: string }
       winRate: weekTrades.length ? Math.round((weekWins / weekTrades.length) * 1000) / 10 : 0,
       weekTrades: weekTrades.length,
       activeCount: activeRuns.length,
-      streak: profile?.streak ?? 0,
+      streak: scopedStreak,
     },
     equity: buildPortfolioCurve(scopedTrades, scopedStartingBalance),
-    runs: runs.map((run) => {
+    runs: scopedRuns.map((run) => {
       const bot = getBot(run.bot_slug);
       const equity = parseEquity(run.equity);
       const openTrade = run.status === "running" ? listOpenTradesForRun(run.id)[0] ?? null : null;
-      const lastTrade = trades.find((trade) => trade.run_id === run.id);
+      const lastTrade = scopedTrades.find((trade) => trade.run_id === run.id);
       const wins = run.wins;
       const losses = run.losses;
       return {
@@ -141,6 +182,7 @@ export function buildDashboard(user: { id: string; name: string; email: string }
         botSlug: run.bot_slug,
         status: run.status,
         riskTier: run.risk_tier,
+        minPayout: getRunRiskSettings(run.id, user.id).minPayout,
         executionMode: run.execution_mode,
         derivAccountId: run.deriv_account_id,
         derivAccountType: run.deriv_account_id
@@ -159,6 +201,14 @@ export function buildDashboard(user: { id: string; name: string; email: string }
         equity: equity.length ? equity : [{ t: run.started_at, v: 0 }],
         startedAt: run.started_at,
         lastTradeAt: run.last_trade_at,
+        lastTrade:
+          lastTrade && lastTrade.closed_at && lastTrade.outcome
+            ? {
+                outcome: lastTrade.outcome as "win" | "loss",
+                pnl: Math.round(lastTrade.pnl * 100) / 100,
+                closedAt: lastTrade.closed_at,
+              }
+            : null,
         nextTradeIn: Math.max(0, Math.round((run.next_trade_at - Date.now()) / 1000)),
         symbol: openTrade?.symbol ?? lastTrade?.symbol ?? bot?.symbol ?? "",
         marketLabel:
@@ -181,9 +231,44 @@ export function buildDashboard(user: { id: string; name: string; email: string }
               partialReason: openTrade.partial_reason,
             }
           : null,
+        openTradeDetail: openTrade
+          ? {
+              id: openTrade.id,
+              botSlug: bot?.slug ?? run.bot_slug,
+              botName: bot?.name ?? run.bot_slug,
+              symbol: openTrade.symbol,
+              direction: openTrade.direction,
+              stake: openTrade.stake,
+              entryPrice: openTrade.entry_price,
+              exitPrice: openTrade.exit_price,
+              outcome: openTrade.outcome,
+              pnl: openTrade.pnl,
+              digit: openTrade.digit,
+              entryReason: openTrade.entry_reason,
+              exitReason: openTrade.exit_reason,
+              signalQuality: Math.round(openTrade.signal_quality ?? 0),
+              partialPnl: openTrade.partial_pnl ?? 0,
+              remainingStake: openTrade.remaining_stake,
+              broker: openTrade.broker,
+              accountId: openTrade.account_id,
+              contractId: openTrade.contract_id,
+              marketLabel: openTrade.market_label,
+              contractType: openTrade.contract_type,
+              expectedWinProb: openTrade.expected_win_prob,
+              expectedPayout: openTrade.expected_payout,
+              expectedEv: openTrade.expected_ev,
+              actualEv: openTrade.actual_ev,
+              environment: openTrade.environment,
+              comboKey: openTrade.combo_key,
+              durationSec: openTrade.duration_sec,
+              openedAt: openTrade.opened_at,
+              closesAt: openTrade.closes_at,
+              closedAt: openTrade.closed_at,
+            }
+          : null,
       };
     }),
-    recentTrades: trades.slice(0, 8).map((trade) => {
+    recentTrades: scopedTrades.slice(0, 8).map((trade) => {
       const bot = getBot(trade.run_id ? runs.find((run) => run.id === trade.run_id)?.bot_slug ?? "" : "");
       return {
         id: trade.id,
@@ -213,15 +298,20 @@ export function buildDashboard(user: { id: string; name: string; email: string }
         actualEv: trade.actual_ev,
         environment: trade.environment,
         comboKey: trade.combo_key,
+        durationSec: trade.duration_sec,
+        openedAt: trade.opened_at,
+        closesAt: trade.closes_at,
         closedAt: trade.closed_at,
       };
     }),
-    notifications: notifications.map((notification: NotificationRow) => ({
+    notifications: visibleNotifications.map((notification: NotificationRow) => ({
       ...notification,
       meta: JSON.parse(notification.meta || "{}"),
       read: Boolean(notification.read),
     })),
-    unread: unreadNotificationCount(user.id),
+    unread: derivConnected
+      ? visibleNotifications.filter((notification) => !notification.read).length
+      : unreadNotificationCount(user.id),
     feed: marketFeed().status(),
     serverDay: todayKey(),
     now: Date.now(),

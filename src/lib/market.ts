@@ -11,6 +11,7 @@ type SymbolConfig = {
   vol: number;
   drift?: number;
   spike?: boolean;
+  meanReversion?: number;
 };
 
 const SYMBOLS: Record<string, SymbolConfig> = Object.fromEntries(
@@ -22,6 +23,7 @@ const SYMBOLS: Record<string, SymbolConfig> = Object.fromEntries(
       vol: market.volatility,
       drift: market.symbol.startsWith("BOOM") ? -0.000005 : market.symbol.startsWith("CRASH") ? 0.000005 : 0,
       spike: market.symbol.startsWith("BOOM") || market.symbol.startsWith("CRASH"),
+      meanReversion: market.symbol === "R_10" ? 0.4 : 0,
     },
   ])
 );
@@ -83,7 +85,8 @@ class MarketFeed {
     let momentum = 0;
     for (let i = HISTORY; i > 0; i--) {
       momentum = momentum * 0.9 + gaussian() * config.vol * 0.32;
-      price = Math.max(price * (1 + momentum + gaussian() * config.vol * 0.7), config.base * 0.2);
+      const reversion = -(config.meanReversion ?? 0) * Math.log(price / config.base);
+      price = Math.max(price * (1 + momentum + reversion + gaussian() * config.vol * 0.7), config.base * 0.2);
       ticks.push({
         epoch: now - i,
         quote: Number(price.toFixed(config.decimals)),
@@ -142,7 +145,8 @@ class MarketFeed {
     }
 
     state.momentum = state.momentum * 0.92 + gaussian() * config.vol * 0.3;
-    const change = (config.drift ?? 0) + state.momentum + gaussian() * config.vol * 0.55 + shock;
+    const reversion = -(config.meanReversion ?? 0) * Math.log(state.price / config.base);
+    const change = (config.drift ?? 0) + state.momentum + reversion + gaussian() * config.vol * 0.55 + shock;
     state.price = Math.max(state.price * (1 + change), config.base * 0.2);
     state.price = Number(state.price.toFixed(config.decimals));
 

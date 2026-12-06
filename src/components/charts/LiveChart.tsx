@@ -54,9 +54,9 @@ export default function LiveChart({
       height,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#5f6778",
+        textColor: "#6b6e64",
         fontSize: 10,
-        fontFamily: "var(--font-inter), Inter, sans-serif",
+        fontFamily: "var(--font-plex), monospace",
         attributionLogo: false,
       },
       grid: {
@@ -83,13 +83,13 @@ export default function LiveChart({
           color: "rgba(255,255,255,0.16)",
           width: 1,
           style: 3,
-          labelBackgroundColor: "#1a2130",
+          labelBackgroundColor: "#161923",
         },
         horzLine: {
           color: rgba(accent, 0.35),
           width: 1,
           style: 3,
-          labelBackgroundColor: "#1a2130",
+          labelBackgroundColor: "#161923",
         },
       },
       handleScale: false,
@@ -105,7 +105,7 @@ export default function LiveChart({
       lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: false,
-      crosshairMarkerBorderColor: "#05060a",
+      crosshairMarkerBorderColor: "#06070b",
       crosshairMarkerBackgroundColor: accent,
       crosshairMarkerRadius: 4,
     });

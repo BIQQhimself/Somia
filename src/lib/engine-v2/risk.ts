@@ -1,25 +1,29 @@
 import { correlationGroup } from "./markets";
+import { clampPayoutFloor, MIN_WIN_PAYOUT, MIN_WIN_RATE } from "./policy";
 import { clamp, round } from "./math";
 import type { RiskDecision, RiskRequest, RiskSettings } from "./types";
 
 export const HARD_CAPS = {
   minStake: 0.35,
   maxStakePerTrade: 50,
-  maxStakePct: 0.05,
+  maxStakePct: 0.03,
   maxConcurrentTrades: 5,
-  maxExposurePct: 0.15,
+  maxExposurePct: 0.12,
   maxDailyLossPct: 0.17,
   maxSyntheticExposurePct: 0.4,
   maxCorrelatedTrades: 2,
+  minPayout: MIN_WIN_PAYOUT,
+  minWinRate: MIN_WIN_RATE,
 } as const;
 
 export const DEFAULT_RISK_SETTINGS: RiskSettings = {
   stakeMode: "fixed",
   stakeValue: 2,
   dailyLossLimitPct: 0.05,
-  maxStakePerTrade: HARD_CAPS.maxStakePerTrade,
+  maxStakePerTrade: 10,
   maxConcurrentTrades: HARD_CAPS.maxConcurrentTrades,
-  maxExposurePct: HARD_CAPS.maxExposurePct,
+  maxExposurePct: 0.1,
+  minPayout: MIN_WIN_PAYOUT,
 };
 
 export function normalizeRiskSettings(input: Partial<RiskSettings>): RiskSettings {
@@ -49,6 +53,7 @@ export function normalizeRiskSettings(input: Partial<RiskSettings>): RiskSetting
       0.01,
       HARD_CAPS.maxExposurePct
     ),
+    minPayout: clampPayoutFloor(input.minPayout),
   };
 }
 
@@ -59,6 +64,26 @@ export function baseStakeFor(settings: RiskSettings, balance: number) {
 
 export function dailyLossLimitAmount(balance: number, settings: RiskSettings) {
   return round(balance * Math.min(settings.dailyLossLimitPct, HARD_CAPS.maxDailyLossPct), 2);
+}
+
+export type DrawdownThresholds = { soft: number; hard: number; pause: number };
+
+/**
+ * Levels 1-2 reduce size; level 3 is a one-time cool-off. A pause marker means
+ * this drawdown episode already paused, so it resumes at level 2 instead of
+ * pausing forever.
+ */
+export function drawdownGuardLevel(
+  drawdown: number,
+  thresholds: DrawdownThresholds,
+  scale: number,
+  cooledOff: boolean
+) {
+  const value = Math.max(0, drawdown);
+  if (value >= thresholds.pause * scale) return cooledOff ? 2 : 3;
+  if (value >= thresholds.hard * scale) return 2;
+  if (value >= thresholds.soft * scale) return 1;
+  return 0;
 }
 
 export function dailyLossLimitReached(input: { balance: number; dailyPnl: number; settings: RiskSettings }) {
@@ -114,6 +139,12 @@ export function checkRiskCaps(input: RiskRequest, stake: number): RiskDecision {
     reasons.push("synthetic allocation cap reached");
   }
   if (input.candidate.estimatedExpectancy <= 0) reasons.push("candidate expectancy is not positive");
+  if (input.candidate.payout < HARD_CAPS.minPayout) reasons.push("payout below the platform floor");
+  if (input.candidate.payout < settings.minPayout) reasons.push("payout below this bot's floor");
+  const minWinRate = input.minWinRate ?? HARD_CAPS.minWinRate;
+  if (input.candidate.estimatedWinRate < minWinRate) {
+    reasons.push(`estimated win rate below the ${(minWinRate * 100).toFixed(1)}% floor`);
+  }
 
   if (reasons.length) return { allowed: false, stake: 0, reasons, exposureAfter };
   return { allowed: true, stake, reasons: [], exposureAfter };

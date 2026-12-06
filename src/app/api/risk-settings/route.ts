@@ -13,6 +13,7 @@ const schema = z.object({
   maxStakePerTrade: z.number().positive().optional(),
   maxConcurrentTrades: z.number().int().positive().optional(),
   maxExposurePct: z.number().positive().optional(),
+  minPayout: z.number().positive().optional(),
 });
 
 export async function GET() {

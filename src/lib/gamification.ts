@@ -11,9 +11,9 @@ export const BADGES: BadgeDef[] = [
   {
     id: "first_light",
     name: "First Light",
-    description: "Closed your first simulated trade.",
+    description: "Closed your first trade.",
     hint: "Start any bot",
-    accent: "#3ee8a9",
+    accent: "#d7f36a",
     icon: "sparkles",
   },
   {
@@ -21,7 +21,7 @@ export const BADGES: BadgeDef[] = [
     name: "First Win",
     description: "Your first winning trade landed.",
     hint: "Win one trade",
-    accent: "#6cc6ff",
+    accent: "#9db8ff",
     icon: "trophy",
   },
   {
@@ -37,7 +37,7 @@ export const BADGES: BadgeDef[] = [
     name: "On a Roll",
     description: "Three winning days in a row.",
     hint: "Win 3 days straight",
-    accent: "#f2c46d",
+    accent: "#ffc46b",
     icon: "flame",
   },
   {
@@ -53,15 +53,15 @@ export const BADGES: BadgeDef[] = [
     name: "Guardian",
     description: "Risk Guard stepped in to protect you.",
     hint: "Hit your first drawdown",
-    accent: "#8f7dff",
+    accent: "#b8a8ff",
     icon: "shield",
   },
   {
     id: "profit_25",
     name: "$25 Club",
-    description: "$25 in simulated profit, banked.",
+    description: "$25 in profit, banked.",
     hint: "Reach $25 profit",
-    accent: "#3ee8a9",
+    accent: "#d7f36a",
     icon: "coins",
   },
   {
@@ -69,7 +69,7 @@ export const BADGES: BadgeDef[] = [
     name: "Full House",
     description: "Five bots running at once.",
     hint: "Run all five bots",
-    accent: "#ff617f",
+    accent: "#ff7189",
     icon: "layers",
   },
 ];

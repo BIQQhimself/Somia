@@ -52,23 +52,53 @@ jobs:
             exit 1
           fi
 
-          nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:localhost:3000 nokey@localhost.run > /tmp/localhostrun.log 2>&1 &
-          URL=""
-          for i in $(seq 1 60); do
-            URL=$(grep -oE 'https://[a-z0-9]{10,}\.[a-z0-9.-]*lhr\.life' /tmp/localhostrun.log | head -1 || true)
-            if [ -n "$URL" ]; then break; fi
-            sleep 2
-          done
-          if [ -z "$URL" ]; then cat /tmp/localhostrun.log; exit 1; fi
-          echo "PREVIEW_URL=$URL" >> "$GITHUB_ENV"
-          gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "Somnia live preview: $URL
+          curl -fsSL --retry 3 --max-time 120 \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
 
-          This link is served from a GitHub Actions runner and stays live for several hours. Sign up or use the demo button on the login screen."
-          sleep 20700
+          start_tunnel() {
+            rm -f /tmp/cloudflared.log
+            nohup /tmp/cloudflared tunnel --url http://127.0.0.1:3000 --no-autoupdate > /tmp/cloudflared.log 2>&1 &
+            TUNNEL_PID=$!
+            URL=""
+            for i in $(seq 1 45); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log | tail -1 || true)
+              if [ -n "$URL" ]; then break; fi
+              sleep 2
+            done
+          }
+
+          update_comment() {
+            BODY="Somnia live preview: $URL
+
+          <!-- somnia-preview -->
+          This link is served from a GitHub Actions runner and auto-restarts if the tunnel drops. Sign up or use the demo button on the login screen."
+            COMMENT_ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/1/comments" --paginate \
+              --jq '.[] | select(.body | contains("<!-- somnia-preview -->")) | .id' | tail -1 || true)
+            if [ -n "$COMMENT_ID" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID" -f body="$BODY" >/dev/null
+            else
+              gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "$BODY" >/dev/null
+            fi
+          }
+
+          start_tunnel
+          if [ -z "$URL" ]; then cat /tmp/cloudflared.log; exit 1; fi
+          echo "PREVIEW_URL=$URL" >> "$GITHUB_ENV"
+          update_comment
+
+          while true; do
+            sleep 60
+            if ! curl -fsS --max-time 15 "$URL/login" >/dev/null; then
+              kill -9 "$TUNNEL_PID" 2>/dev/null || true
+              start_tunnel
+              if [ -n "$URL" ]; then update_comment; fi
+            fi
+          done
         env:
           SOMNIA_DB_PATH: .data/preview.db
           TOKEN_ENCRYPTION_KEY: preview-only-key-change-me
           SOMNIA_ADMIN_EMAILS: tester@somnia.build
           DERIV_APP_ID: 34PCV510XlKxHZvUQZjXa
-          DERIV_GLOBAL_KILL_SWITCH: "1"
           GH_TOKEN: ${{ github.token }}

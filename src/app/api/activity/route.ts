@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { listRecentTrades, listRuns } from "@/lib/db";
 import { getBot } from "@/lib/bots";
+import { buildDerivDTO } from "@/lib/deriv/dto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,8 +11,23 @@ export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const trades = listRecentTrades(user.id, 120);
-  const runs = listRuns(user.id);
+  const deriv = buildDerivDTO(user.id);
+  const activeDeriv = deriv.accounts.find((item) => item.accountId === deriv.activeAccountId) ?? null;
+  const derivConnected = deriv.status === "connected" && Boolean(activeDeriv);
+  const allTrades = listRecentTrades(user.id, 500);
+  const trades = derivConnected
+    ? allTrades.filter(
+        (trade) =>
+          trade.broker === "deriv" &&
+          (!activeDeriv || trade.account_id === activeDeriv.accountId)
+      )
+    : allTrades.filter((trade) => trade.broker !== "deriv");
+  const runs = listRuns(user.id).filter((run) =>
+    derivConnected
+      ? run.execution_mode === "deriv" &&
+        (!activeDeriv || run.deriv_account_id === activeDeriv.accountId)
+      : run.execution_mode !== "deriv"
+  );
   const runMap = new Map(runs.map((run) => [run.id, run]));
 
   const dayStart = new Date();
@@ -62,6 +78,17 @@ export async function GET() {
           broker: trade.broker,
           accountId: trade.account_id,
           contractId: trade.contract_id,
+          marketLabel: trade.market_label,
+          contractType: trade.contract_type,
+          expectedWinProb: trade.expected_win_prob,
+          expectedPayout: trade.expected_payout,
+          expectedEv: trade.expected_ev,
+          actualEv: trade.actual_ev,
+          environment: trade.environment,
+          comboKey: trade.combo_key,
+          durationSec: trade.duration_sec,
+          openedAt: trade.opened_at,
+          closesAt: trade.closes_at,
           closedAt: trade.closed_at,
         };
       }),
@@ -74,6 +101,7 @@ export async function GET() {
         activeBots: runs.filter((run) => run.status === "running").length,
       },
       days,
+      dataSource: derivConnected ? "deriv" : "simulated",
     },
     { headers: { "Cache-Control": "no-store" } }
   );

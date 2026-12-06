@@ -12,18 +12,19 @@ import {
   Pause,
   Play,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
-  Timer,
   Zap,
 } from "lucide-react";
 import { useAppData } from "@/components/app/AppDataProvider";
 import { BotGlyph } from "@/components/ui/BotGlyph";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
-import { StartBotSheet } from "@/components/bots/StartBotSheet";
+import { TradeDetailSheet } from "@/components/trades/TradeDetailSheet";
 import { Sheet } from "@/components/ui/Sheet";
-import { RiskBadge, GuardPill } from "@/components/ui/Pills";
+import { RiskBadge, GuardPill, FloorPill } from "@/components/ui/Pills";
 import { useToast } from "@/components/ui/Toast";
 import { getBot } from "@/lib/bots";
+import { emotionForRun } from "@/lib/emotion";
 import type { RunDTO, TradeDTO } from "@/lib/types";
 import { cn, money, timeAgo } from "@/lib/utils";
 
@@ -36,14 +37,18 @@ export default function BotDetailPage() {
   const params = useParams<{ slug: string }>();
   const { data, stopBot, busy } = useAppData();
   const toast = useToast();
-  const [startOpen, setStartOpen] = useState(false);
   const [stopOpen, setStopOpen] = useState(false);
   const [trades, setTrades] = useState<TradeDTO[]>([]);
+  const [selectedTrade, setSelectedTrade] = useState<TradeDTO | null>(null);
 
   const bot = getBot(params.slug);
   const run: RunDTO | undefined = data?.runs.find((item) => item.botSlug === params.slug);
   const running = run?.status === "running";
-  const currency = data?.account?.currency ?? "USD";
+  const activeDeriv = data?.deriv.accounts.find(
+    (item) => item.accountId === data?.deriv.activeAccountId
+  );
+  const isDeriv = data?.dataSource === "deriv";
+  const currency = activeDeriv?.currency ?? data?.account?.currency ?? "USD";
   const runId = run?.id;
   const runTradeCount = run?.trades;
 
@@ -87,6 +92,7 @@ export default function BotDetailPage() {
 
   const equity = run?.equity?.length ? run.equity.map((point) => point.v) : [];
   const positive = (run?.pnl ?? 0) >= 0;
+  const emotion = emotionForRun(run);
 
   const handleStop = async () => {
     try {
@@ -98,10 +104,10 @@ export default function BotDetailPage() {
   };
 
   return (
-    <div className="space-y-6 pb-4">
+    <div className="space-y-8 pb-4">
       <Link
         href="/app/bots"
-        className="inline-flex items-center gap-1.5 text-[11.5px] text-muted transition-colors hover:text-white"
+        className="inline-flex items-center gap-1.5 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted transition-colors hover:text-white"
       >
         <ChevronLeft size={14} /> The lineup
       </Link>
@@ -113,12 +119,13 @@ export default function BotDetailPage() {
               className="absolute -inset-3 rounded-full blur-2xl"
               style={{ background: `${bot.accent}22` }}
             />
-            <BotGlyph bot={bot} size={64} className="relative rounded-[20px]" />
+            <BotGlyph bot={bot} size={78} className="relative rounded-[24px]" emotion={emotion} active={running} />
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="display text-[30px] leading-none text-white">{bot.name}</h1>
+              <h1 className="display text-[36px] leading-none text-white sm:text-[44px]">{bot.name}</h1>
               <RiskBadge risk={bot.risk} />
+              <FloorPill pct={bot.winRateFloor} />
               {run ? (
                 <span
                   className={cn(
@@ -132,7 +139,7 @@ export default function BotDetailPage() {
                 </span>
               ) : null}
             </div>
-            <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-muted">{bot.tagline}</p>
+            <p className="mt-2.5 max-w-lg text-[13px] leading-relaxed text-muted">{bot.tagline}</p>
             <p className="mt-2 flex items-center gap-2 text-[11px] text-faint">
               <span className="live-dot !size-1.5" /> {bot.symbolLabel} · {bot.strategy}
             </p>
@@ -141,6 +148,12 @@ export default function BotDetailPage() {
         <div className="flex shrink-0 items-center gap-2">
           {running ? (
             <>
+              <Link
+                href={`/app/bots/${bot.slug}/configure`}
+                className="btn btn-ghost h-11 px-4 text-[13px]"
+              >
+                <SlidersHorizontal size={14} /> Adjust
+              </Link>
               <button
                 onClick={() => setStopOpen(true)}
                 className="btn btn-ghost h-11 px-5 text-[13px]"
@@ -152,12 +165,12 @@ export default function BotDetailPage() {
               </span>
             </>
           ) : (
-            <button
-              onClick={() => setStartOpen(true)}
+            <Link
+              href={`/app/bots/${bot.slug}/configure`}
               className="btn btn-primary h-11 px-6 text-[13px]"
             >
               <Play size={15} /> Start {bot.name}
-            </button>
+            </Link>
           )}
         </div>
       </header>
@@ -181,9 +194,13 @@ export default function BotDetailPage() {
                 <span className="text-[10.5px] text-faint">Every second</span>
               </div>
               {run?.openTrade ? (
-                <span className="flex items-center gap-1.5 rounded-full border border-gold/20 bg-gold/[0.08] px-2.5 py-1 text-[10.5px] font-medium text-gold">
-                  <Clock size={11} /> In trade · {run.openTrade.direction} · {run.openTrade.closesIn}s
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTrade(run.openTradeDetail ?? null)}
+                  className="flex items-center gap-1.5 rounded-full border border-gold/20 bg-gold/[0.08] px-2.5 py-1 text-[10.5px] font-medium text-gold transition-colors hover:bg-gold/[0.14]"
+                >
+                  <Clock size={11} /> In trade · {run.openTrade.direction} · {run.openTrade.closesIn}s · details
+                </button>
               ) : running ? (
                 <span className="flex items-center gap-1.5 text-[10.5px] text-faint">
                   <Clock size={11} /> Next entry in {run?.nextTradeIn ?? 0}s
@@ -230,7 +247,7 @@ export default function BotDetailPage() {
               {equity.length > 1 ? (
                 <PortfolioChart
                   data={equity}
-                  color={positive ? bot.accent : "#ff617f"}
+                  color={positive ? bot.accent : "#ff7189"}
                   height={150}
                   startLabel="run start"
                   endLabel="now"
@@ -239,7 +256,7 @@ export default function BotDetailPage() {
                 <div className="flex h-[150px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.08] bg-white/[0.015] text-center">
                   <Sparkles size={18} className="text-faint" />
                   <p className="mt-2 text-[12px] text-muted">Your first trades appear here</p>
-                  <p className="mt-0.5 text-[10px] text-faint">Modeled · {bot.modeled30d}% in the last 30 days</p>
+                  <p className="mt-0.5 text-[10px] text-faint">Modeled · {bot.modeledWinRate}% win rate · {bot.winRateFloor}% floor</p>
                 </div>
               )}
             </div>
@@ -270,7 +287,12 @@ export default function BotDetailPage() {
               </div>
               <div className="divide-y divide-white/[0.05] border-t border-white/[0.05]">
                 {trades.slice(0, 10).map((trade) => (
-                  <div key={trade.id} className="flex items-center gap-3 px-5 py-3">
+                  <button
+                    key={trade.id}
+                    type="button"
+                    onClick={() => setSelectedTrade(trade)}
+                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-white/[0.025]"
+                  >
                     <span
                       className={cn(
                         "grid size-8 shrink-0 place-items-center rounded-lg",
@@ -303,19 +325,19 @@ export default function BotDetailPage() {
                     >
                       {money(trade.pnl, currency, true)}
                     </p>
-                  </div>
+                  </button>
                 ))}
               </div>
             </section>
           ) : null}
 
           <section className="card p-5">
-            <p className="kicker">How {bot.name} works</p>
-            <div className="mt-4 space-y-4">
+            <p className="kicker">Inside {bot.name}</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               {bot.highlights.map((highlight, index) => (
-                <div key={highlight} className="flex gap-3">
+                <div key={highlight} className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3.5">
                   <span
-                    className="grid size-7 shrink-0 place-items-center rounded-full border text-[10px] font-semibold"
+                    className="grid size-6 place-items-center rounded-full border text-[9px] font-semibold"
                     style={{
                       borderColor: `${bot.accent}30`,
                       background: `${bot.accent}12`,
@@ -324,16 +346,7 @@ export default function BotDetailPage() {
                   >
                     {index + 1}
                   </span>
-                  <div>
-                    <p className="text-[12.5px] font-medium text-white">{highlight}</p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
-                      {index === 0
-                        ? `Only enters when its ${bot.strategy.toLowerCase()} setup is clearly in its favour on ${bot.symbolLabel}.`
-                        : index === 1
-                          ? "Auto take-profit locks gains early; a tight stop cuts a losing trade short."
-                          : `Typical hold is about ${bot.durationSec} seconds, then it hunts the next A+ setup.`}
-                    </p>
-                  </div>
+                  <p className="mt-2.5 text-[11.5px] font-medium leading-snug text-white">{highlight}</p>
                 </div>
               ))}
             </div>
@@ -381,6 +394,38 @@ export default function BotDetailPage() {
           </div>
 
           <div className="card p-5">
+            <p className="kicker">Execution quality</p>
+            {(() => {
+              const settled = trades.filter((trade) => trade.outcome);
+              const sample = settled.slice(0, 30);
+              const wins = sample.filter((trade) => trade.outcome === "win");
+              const losses = sample.filter((trade) => trade.outcome === "loss");
+              const winRate = sample.length ? (wins.length / sample.length) * 100 : 0;
+              const grossWin = wins.reduce((sum, trade) => sum + trade.pnl, 0);
+              const grossLoss = Math.abs(losses.reduce((sum, trade) => sum + trade.pnl, 0));
+              const profitFactor = grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? 99 : 0;
+              return sample.length ? (
+                <div className="mt-3.5 space-y-3">
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <p className="num text-[26px] font-semibold leading-none text-white">{winRate.toFixed(1)}%</p>
+                      <p className="mt-1 font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">last {sample.length} settled</p>
+                    </div>
+                    <span className="rounded-full border border-mint/20 bg-mint/[0.07] px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.08em] text-mint">measured</span>
+                  </div>
+                  <div className="space-y-2 border-t border-white/[0.05] pt-3 text-[10.5px]">
+                    <div className="flex justify-between"><span className="text-faint">Profit factor</span><span className="num text-white">{profitFactor.toFixed(2)}</span></div>
+                    <div className="flex justify-between"><span className="text-faint">Avg win</span><span className="num text-mint">{money(wins.length ? grossWin / wins.length : 0, currency)}</span></div>
+                    <div className="flex justify-between"><span className="text-faint">Avg loss</span><span className="num text-rose">{money(losses.length ? grossLoss / losses.length : 0, currency)}</span></div>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-[10.5px] leading-relaxed text-muted">Waiting for the first settled contract.</p>
+              );
+            })()}
+          </div>
+
+          <div className="card p-5">
             <p className="kicker">Bot settings</p>
             <div className="mt-3.5 space-y-3 text-[11.5px]">
               {[
@@ -388,7 +433,8 @@ export default function BotDetailPage() {
                 ["Strategy", bot.strategy],
                 ["Max hold", `${bot.durationSec}s`],
                 ["Reset", `${bot.intervalSec}s`],
-                ["Payout", `${bot.payout.toFixed(2)}×`],
+                ["Min payout", `${(run?.minPayout ?? bot.minPayout).toFixed(2)}×`],
+                ["Win-rate floor", `${bot.winRateFloor}%`],
                 ["Entry filter", "A+ only"],
                 ["Sizing", run?.riskTier ?? bot.risk],
               ].map(([label, value]) => (
@@ -400,28 +446,24 @@ export default function BotDetailPage() {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-white/[0.07] bg-white/[0.025] p-5">
-            <p className="flex items-center gap-2 text-[11.5px] font-medium text-white">
-              <Timer size={13} className="text-mint" /> Modeled, not promised
-            </p>
-            <p className="mt-2 text-[10.5px] leading-relaxed text-faint">
-              These figures come from a simulation using live Deriv ticks. They are not live trading
-              results and do not predict future performance.
-            </p>
-          </div>
+          <p className="px-1 text-[9.5px] leading-relaxed text-faint">
+            {isDeriv
+              ? "Settled Deriv contracts. Past results do not predict future returns."
+              : "Simulated results using live Deriv ticks. Not live performance."}
+          </p>
 
           {!running ? (
-            <button
-              onClick={() => setStartOpen(true)}
+            <Link
+              href={`/app/bots/${bot.slug}/configure`}
               className="btn btn-primary h-12 w-full text-[13.5px]"
             >
               <Zap size={15} /> Wake {bot.name} up
-            </button>
+            </Link>
           ) : null}
         </aside>
       </div>
 
-      <StartBotSheet bot={bot} open={startOpen} onClose={() => setStartOpen(false)} />
+      <TradeDetailSheet trade={selectedTrade} currency={currency} onClose={() => setSelectedTrade(null)} />
 
       <Sheet
         open={stopOpen}

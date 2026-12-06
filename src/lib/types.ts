@@ -8,6 +8,7 @@ export type RunDTO = {
   botSlug: string;
   status: "running" | "stopped";
   riskTier: string;
+  minPayout: number;
   executionMode: "simulated" | "deriv";
   derivAccountId: string | null;
   derivAccountType: "demo" | "real" | null;
@@ -24,6 +25,7 @@ export type RunDTO = {
   equity: EquityPoint[];
   startedAt: number;
   lastTradeAt: number | null;
+  lastTrade: { outcome: "win" | "loss"; pnl: number; closedAt: number } | null;
   nextTradeIn: number;
   symbol: string;
   marketLabel: string;
@@ -40,6 +42,7 @@ export type RunDTO = {
     partial: boolean;
     partialReason: string | null;
   } | null;
+  openTradeDetail: TradeDTO | null;
 };
 
 export type NotificationDTO = {
@@ -90,6 +93,7 @@ export type DashboardData = {
   };
   account: AccountDTO | null;
   deriv: DerivConnectionDTO;
+  dataSource: "deriv" | "simulated";
   stats: {
     balance: number;
     startingBalance: number;
@@ -140,5 +144,8 @@ export type TradeDTO = {
   actualEv: number | null;
   environment: "practice" | "demo" | "real" | "control";
   comboKey: string | null;
+  durationSec: number | null;
+  openedAt: number;
+  closesAt: number;
   closedAt: number | null;
 };

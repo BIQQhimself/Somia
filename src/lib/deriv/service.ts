@@ -1,5 +1,11 @@
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
-import { addNotification, getProfile, listRuns, stopRun } from "@/lib/db";
+import {
+  addNotification,
+  deleteNotificationsByTitles,
+  getProfile,
+  listRuns,
+  stopRun,
+} from "@/lib/db";
 import { getDerivConfig, isDerivConfigured, type DerivConfig } from "./config";
 import { DerivRestClient, DerivRestError } from "./rest";
 import {
@@ -103,6 +109,23 @@ function storeDerivAccounts(userId: string, accounts: DerivTradingAccount[]) {
   }
 }
 
+function prepareDerivMode(userId: string) {
+  deleteNotificationsByTitles(userId, ["Live bot stopped", "Live order not placed"]);
+  const simulatedRuns = listRuns(userId).filter(
+    (run) => run.status === "running" && run.execution_mode !== "deriv"
+  );
+  for (const run of simulatedRuns) stopRun(run.id);
+  if (simulatedRuns.length) {
+    addNotification({
+      userId,
+      kind: "stopped",
+      title: "Practice bots stopped",
+      body: "Deriv is connected, so Somnia switched to your linked account. Simulated runs were stopped to keep the dashboard free of practice data.",
+      meta: { runIds: simulatedRuns.map((run) => run.id) },
+    });
+  }
+}
+
 export async function syncDerivAccounts(userId: string) {
   const rest = restForUser(userId);
   const accounts = await rest.listAccounts();
@@ -181,6 +204,7 @@ export async function connectApiToken(input: { userId: string; token: string; ap
     authMethod: "pat",
   });
   storeDerivAccounts(input.userId, accounts);
+  prepareDerivMode(input.userId);
 
   addNotification({
     userId: input.userId,
@@ -209,6 +233,7 @@ export async function connectOAuthResult(input: {
     appId: config.appId,
     authMethod: "oauth",
   });
+  prepareDerivMode(input.userId);
   await syncDerivAccounts(input.userId);
 }
 

@@ -11,7 +11,7 @@ Somnia is a mobile-first, installable trading-bot experience built for Deriv. Fi
 - Next.js 15 (App Router) + React 19 + TypeScript
 - Tailwind CSS v4 + Framer Motion
 - TradingView Lightweight Charts for live prices
-- SQLite via Node's built-in `node:sqlite` (Node 22+) for local persistence
+- SQLite via Node's built-in `node:sqlite` (Node 24+) for local persistence
 - Web Push (VAPID) + a custom service worker for installable PWA support
 
 ## Getting started
@@ -24,6 +24,10 @@ npm run start
 ```
 
 A demo account is one tap away from the login screen. Local data lives in `.data/` (ignored by git). Delete that directory to reset all accounts, bots, and settings.
+
+## Deploy on Railway
+
+See [RAILWAY.md](./RAILWAY.md). The short version: use the included Dockerfile, run Node 24, mount a persistent volume at `/data`, set `SOMNIA_DB_PATH=/data/somnia.db`, and keep the service at one replica.
 
 ## Environment
 

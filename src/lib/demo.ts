@@ -1,6 +1,7 @@
 import "server-only";
 import { addNotification, getDb, newId, updateProfile } from "./db";
 import { BOTS, RISK_PRESETS } from "./bots";
+import { findMarket } from "./engine-v2/markets";
 
 /** Gives a fresh demo account a believable history so the app feels alive instantly. */
 export function seedDemoWorkspace(userId: string) {
@@ -34,9 +35,9 @@ export function seedDemoWorkspace(userId: string) {
   ).run(userId, demoLogin, 10000, now - 3 * 86_400_000);
 
   const plans = [
-    { slug: "aurora", wins: 41, losses: 19, risk: "Balanced", hours: 164 },
-    { slug: "zen", wins: 33, losses: 21, risk: "Balanced", hours: 148 },
-    { slug: "pulse", wins: 22, losses: 18, risk: "Conservative", hours: 120 },
+    { slug: "aurora", wins: 49, losses: 9, risk: "Balanced", hours: 164 },
+    { slug: "zen", wins: 44, losses: 8, risk: "Balanced", hours: 148 },
+    { slug: "pulse", wins: 41, losses: 10, risk: "Conservative", hours: 120 },
   ];
 
   for (const plan of plans) {
@@ -69,8 +70,10 @@ export function seedDemoWorkspace(userId: string) {
     const insertTrade = db.prepare(
       `INSERT INTO trades
         (id, run_id, user_id, symbol, direction, stake, entry_price, exit_price, outcome, pnl, digit,
-         entry_reason, exit_reason, signal_quality, remaining_stake, opened_at, closes_at, closed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         entry_reason, exit_reason, signal_quality, remaining_stake, market_label, contract_type,
+         duration_sec, score_json, expected_win_prob, expected_payout, expected_ev, actual_ev,
+         environment, combo_key, opened_at, closes_at, closed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
     const equity: { t: number; v: number }[] = [];
@@ -101,7 +104,8 @@ export function seedDemoWorkspace(userId: string) {
       const pnl = win
         ? Math.round(stake * (bot.payout - 1) * 100) / 100
         : -stake;
-      const entry = bot.symbol === "BOOM500" ? 9420 + Math.random() * 90 : 1600 + Math.random() * 60;
+      const base = findMarket(bot.symbol)?.base ?? 1600;
+      const entry = base * (1 + (Math.random() - 0.5) * 0.006);
       pendingTrades.push({
         id: newId("tr_"),
         direction: win ? "Up" : "Down",
@@ -150,7 +154,15 @@ export function seedDemoWorkspace(userId: string) {
       now + 20_000 + Math.floor(Math.random() * 30_000)
     );
 
+    const expectedWinProb = bot.modeledWinRate / 100;
+    const contractType = (direction: string) => (direction === "Up" ? "CALL" : "PUT");
+    const scoreJson = JSON.stringify({
+      signalQuality: bot.modeledWinRate,
+      reasons: [entryReason, `${bot.strategy} setup`, "specialist market filter"],
+    });
+
     for (const trade of pendingTrades) {
+      const contract = contractType(trade.direction);
       insertTrade.run(
         trade.id,
         runId,
@@ -165,8 +177,18 @@ export function seedDemoWorkspace(userId: string) {
         trade.digit,
         trade.entryReason,
         trade.exitReason,
-        72,
+        bot.modeledWinRate,
         stake,
+        bot.symbolLabel,
+        contract,
+        bot.durationSec,
+        scoreJson,
+        expectedWinProb,
+        bot.payout,
+        Math.round((expectedWinProb * bot.payout - 1) * 100000) / 100000,
+        Math.round((trade.pnl / stake) * 100000) / 100000,
+        "practice",
+        `${bot.slug}:${bot.symbol}:${contract}:${bot.durationSec}`,
         trade.at,
         trade.at + bot.durationSec * 1000,
         trade.at + bot.durationSec * 1000

@@ -23,7 +23,7 @@ function smoothPath(points: [number, number][]) {
 
 export function PortfolioChart({
   data,
-  color = "#3ee8a9",
+  color = "#d7f36a",
   height = 132,
   className,
   grid = true,

@@ -4,15 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Check, Eye, EyeOff, Loader2, Moon, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, Loader2, Moon, Sparkles } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { BotGlyph } from "@/components/ui/BotGlyph";
+import { Sparkline } from "@/components/ui/Sparkline";
+import { getBot } from "@/lib/bots";
 import { useToast } from "@/components/ui/Toast";
 
-const FEATURES = [
-  { Icon: Sparkles, copy: "Five ready-made bots. No setup, no jargon." },
-  { Icon: ShieldCheck, copy: "Risk Guard cuts position size automatically." },
-  { Icon: Zap, copy: "Live market data, instant notifications." },
-];
 
 export function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const isSignup = mode === "signup";
@@ -76,21 +74,21 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
       <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-white/[0.06] p-12 lg:flex">
         <div
           className="pointer-events-none absolute -left-32 top-1/4 size-[520px] rounded-full blur-[120px]"
-          style={{ background: "radial-gradient(circle, rgba(62,232,169,0.16), transparent 65%)" }}
+          style={{ background: "radial-gradient(circle, rgba(215,243,106,0.16), transparent 65%)" }}
         />
         <div
           className="pointer-events-none absolute -right-24 bottom-0 size-[420px] rounded-full blur-[110px]"
-          style={{ background: "radial-gradient(circle, rgba(143,125,255,0.15), transparent 65%)" }}
+          style={{ background: "radial-gradient(circle, rgba(184,168,255,0.15), transparent 65%)" }}
         />
         <Link href="/">
           <Logo size={34} />
         </Link>
 
         <div className="relative max-w-md">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[9px] font-medium uppercase tracking-[0.16em] text-muted">
             <Moon size={12} className="text-mint" /> The night shift for your money
           </span>
-          <h1 className="display mt-6 max-w-[520px] text-[40px] leading-[1.04] text-white">
+          <h1 className="display mt-6 max-w-[560px] text-[40px] leading-[0.98] text-white">
             Put your money to work
             <br />
             <span className="serif-accent text-mint-soft">while you sleep.</span>
@@ -100,34 +98,19 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
             we handle the rest — including the risk.
           </p>
 
-          <div className="mt-8 space-y-3.5">
-            {FEATURES.map(({ Icon, copy }, index) => (
-              <motion.div
-                key={copy}
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.15 + index * 0.08 }}
-                className="flex items-center gap-3 text-[13px] text-[#c6ccd6]"
-              >
-                <span className="grid size-7 place-items-center rounded-lg border border-mint/20 bg-mint/[0.08] text-mint">
-                  <Icon size={14} />
-                </span>
-                {copy}
-              </motion.div>
-            ))}
-          </div>
+          <NightPreview />
 
-          <div className="card mt-10 max-w-sm p-4">
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-mint/25 to-violet/30 text-[11px] font-semibold ring-1 ring-white/10">
-                AR
-              </span>
-              <div className="flex-1">
-                <p className="text-[12px] font-medium text-white">Aurora closed a win</p>
-                <p className="text-[10.5px] text-muted">+$1.88 while you were asleep</p>
+          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/[0.08] pt-5">
+            {[
+              ["5", "specialists"],
+              ["24/7", "coverage"],
+              ["55%", "max size cut"],
+            ].map(([value, label]) => (
+              <div key={label}>
+                <p className="num text-[20px] font-medium text-white">{value}</p>
+                <p className="mt-0.5 font-mono text-[7.5px] uppercase tracking-[0.12em] text-faint">{label}</p>
               </div>
-              <span className="live-dot" />
-            </div>
+            ))}
           </div>
         </div>
 
@@ -283,6 +266,57 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
           </motion.div>
         </div>
       </main>
+    </div>
+  );
+}
+
+function NightPreview() {
+  const aurora = getBot("aurora")!;
+  const zen = getBot("zen")!;
+  return (
+    <div className="stage mt-9 p-4">
+      <div className="flex items-center justify-between">
+        <span className="kicker">Tonight / live</span>
+        <span className="flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-mint">
+          <span className="live-dot !size-1" /> on watch
+        </span>
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-4">
+        <div>
+          <p className="num text-[32px] font-medium leading-none text-white">$1,067.59</p>
+          <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-mint">+$19.49 while you slept</p>
+        </div>
+        <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-1 font-mono text-[7.5px] uppercase tracking-[0.1em] text-faint">
+          practice
+        </span>
+      </div>
+      <div className="mt-3">
+        <Sparkline
+          data={[0, 2.4, 4.1, 3.6, 6.8, 8.2, 7.4, 10.6, 12.4, 15.8, 14.9, 18.4, 19.5]}
+          height={74}
+          strokeWidth={1.7}
+          color="#d7f36a"
+          showDot
+        />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {[
+          [aurora, "+$44.33"],
+          [zen, "+$13.82"],
+        ].map(([bot, pnl]) => {
+          const item = bot as typeof aurora;
+          return (
+            <div key={item.slug} className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.025] p-2.5">
+              <BotGlyph bot={item} size={28} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[10px] font-medium text-white">{item.name}</p>
+                <p className="font-mono text-[7px] uppercase tracking-[0.08em] text-faint">running</p>
+              </div>
+              <p className="num text-[9.5px] text-mint">{pnl as string}</p>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

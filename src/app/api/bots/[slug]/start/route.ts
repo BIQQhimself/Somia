@@ -10,22 +10,34 @@ import {
   getRunByBot,
   listActiveRunsForUser,
   updateProfile,
+  type ProfileRow,
 } from "@/lib/db";
 import { MAX_ACTIVE_BOTS, RISK_PRESETS, getBot } from "@/lib/bots";
-import { getActiveDerivAccount, getDerivTradingAccount } from "@/lib/deriv/store";
+import { getDerivTradingAccount } from "@/lib/deriv/store";
 import { assertAccountEnabled, DerivSafetyError, validateStake } from "@/lib/deriv/safety";
 import { requireDerivConfig, DerivServiceError } from "@/lib/deriv/service";
 import { ensureEngine, practiceBalance } from "@/lib/engine";
 import { hasValidatedComboForBot } from "@/lib/engine-v2/service";
-import { baseStakeFor, HARD_CAPS } from "@/lib/engine-v2/risk";
+import { baseStakeFor, HARD_CAPS, normalizeRiskSettings } from "@/lib/engine-v2/risk";
 import { sendPushToUser } from "@/lib/push";
 
 export const runtime = "nodejs";
+
+const settingsSchema = z.object({
+  stakeMode: z.enum(["fixed", "percent"]).optional(),
+  stakeValue: z.number().positive().optional(),
+  dailyLossLimitPct: z.number().positive().optional(),
+  maxStakePerTrade: z.number().positive().optional(),
+  maxConcurrentTrades: z.number().int().positive().optional(),
+  maxExposurePct: z.number().positive().optional(),
+  minPayout: z.number().positive().optional(),
+});
 
 const schema = z.object({
   riskTier: z.enum(["Conservative", "Balanced", "Bold"]).default("Balanced"),
   accountId: z.string().trim().max(80).optional(),
   confirmReal: z.boolean().optional(),
+  settings: settingsSchema.optional(),
 });
 
 export async function POST(
@@ -58,9 +70,7 @@ export async function POST(
   const requestedAccount =
     parsed.data.accountId && parsed.data.accountId !== "simulated"
       ? getDerivTradingAccount(user.id, parsed.data.accountId)
-      : parsed.data.accountId
-        ? undefined
-        : getActiveDerivAccount(user.id);
+      : undefined;
   const localPractice = getAccount(user.id);
 
   if (parsed.data.accountId && parsed.data.accountId !== "simulated" && !requestedAccount) {
@@ -128,7 +138,11 @@ export async function POST(
     );
   }
 
-  const settings = getRiskSettings(user.id);
+  const settings = normalizeRiskSettings({
+    ...getRiskSettings(user.id),
+    ...parsed.data.settings,
+  });
+  settings.minPayout = Math.max(bot.minPayout, settings.minPayout);
   const balance = requestedAccount?.balance ?? practiceBalance(user.id);
   const rawStake = baseStakeFor(settings, balance) * RISK_PRESETS[parsed.data.riskTier].stakeMultiplier;
   const hardCeiling = Math.min(
@@ -166,6 +180,7 @@ export async function POST(
     stake,
     executionMode: requestedAccount ? "deriv" : "simulated",
     derivAccountId: requestedAccount?.account_id ?? null,
+    settings,
   });
 
   addNotification({
@@ -188,16 +203,18 @@ export async function POST(
   });
 
   if (active.length + 1 >= MAX_ACTIVE_BOTS) {
-    const badges: string[] = JSON.parse(profile.badges || "[]");
+    const source = requestedAccount ? "deriv" : "simulated";
+    const key = source === "deriv" ? "deriv_badges" : "badges";
+    const badges: string[] = JSON.parse(profile[key] || "[]");
     if (!badges.includes("full_house")) {
       badges.push("full_house");
-      updateProfile(user.id, { badges: JSON.stringify(badges) });
+      updateProfile(user.id, { [key]: JSON.stringify(badges) } as Partial<ProfileRow>);
       addNotification({
         userId: user.id,
         kind: "badge",
         title: "Badge unlocked · Full House",
         body: "All five bots are working the night shift. Maximum coverage.",
-        meta: { badgeId: "full_house" },
+        meta: { badgeId: "full_house", source },
       });
     }
   }

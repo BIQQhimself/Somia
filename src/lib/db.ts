@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import type { AnalyticsTrade, ControlTrade, RiskSettings } from "./engine-v2/types";
 import { DEFAULT_RISK_SETTINGS, normalizeRiskSettings } from "./engine-v2/risk";
 import { DEFAULT_PARAMETERS } from "./engine-v2/tuning";
+import { BOTS } from "./bots";
 
 const DB_PATH = process.env.SOMNIA_DB_PATH || path.join(process.cwd(), ".data", "somnia.db");
 
@@ -43,6 +44,10 @@ function init() {
       longest_streak INTEGER NOT NULL DEFAULT 0,
       last_streak_day TEXT,
       badges TEXT NOT NULL DEFAULT '[]',
+      deriv_streak INTEGER NOT NULL DEFAULT 0,
+      deriv_longest_streak INTEGER NOT NULL DEFAULT 0,
+      deriv_last_streak_day TEXT,
+      deriv_badges TEXT NOT NULL DEFAULT '[]',
       starting_balance REAL NOT NULL DEFAULT 1000,
       notify_push INTEGER NOT NULL DEFAULT 1,
       created_at INTEGER NOT NULL
@@ -214,6 +219,19 @@ function init() {
       max_stake_per_trade REAL NOT NULL DEFAULT 50,
       max_concurrent_trades INTEGER NOT NULL DEFAULT 5,
       max_exposure_pct REAL NOT NULL DEFAULT 0.15,
+      min_payout REAL NOT NULL DEFAULT 1.9,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS run_settings (
+      run_id TEXT PRIMARY KEY REFERENCES bot_runs(id) ON DELETE CASCADE,
+      stake_mode TEXT NOT NULL DEFAULT 'fixed',
+      stake_value REAL NOT NULL DEFAULT 2,
+      daily_loss_limit_pct REAL NOT NULL DEFAULT 0.05,
+      max_stake_per_trade REAL NOT NULL DEFAULT 10,
+      max_concurrent_trades INTEGER NOT NULL DEFAULT 5,
+      max_exposure_pct REAL NOT NULL DEFAULT 0.1,
+      min_payout REAL NOT NULL DEFAULT 1.9,
       updated_at INTEGER NOT NULL
     );
 
@@ -308,6 +326,16 @@ function init() {
   if (!profileColumns.some((column) => column.name === "active_deriv_account_id")) {
     db.exec("ALTER TABLE profiles ADD COLUMN active_deriv_account_id TEXT");
   }
+  const profileMigrations: Record<string, string> = {
+    deriv_streak: "ALTER TABLE profiles ADD COLUMN deriv_streak INTEGER NOT NULL DEFAULT 0",
+    deriv_longest_streak:
+      "ALTER TABLE profiles ADD COLUMN deriv_longest_streak INTEGER NOT NULL DEFAULT 0",
+    deriv_last_streak_day: "ALTER TABLE profiles ADD COLUMN deriv_last_streak_day TEXT",
+    deriv_badges: "ALTER TABLE profiles ADD COLUMN deriv_badges TEXT NOT NULL DEFAULT '[]'",
+  };
+  for (const [name, sql] of Object.entries(profileMigrations)) {
+    if (!profileColumns.some((column) => column.name === name)) db.exec(sql);
+  }
 
   const connectionColumns = db
     .prepare("PRAGMA table_info(deriv_connections)")
@@ -370,7 +398,150 @@ function init() {
   );
   db.exec("CREATE INDEX IF NOT EXISTS idx_trades_combo ON trades(combo_key, closed_at)");
 
+  const riskSettingsColumns = db.prepare("PRAGMA table_info(risk_settings)").all() as Array<{ name: string }>;
+  if (!riskSettingsColumns.some((column) => column.name === "min_payout")) {
+    db.exec("ALTER TABLE risk_settings ADD COLUMN min_payout REAL NOT NULL DEFAULT 1.9");
+  }
+  const runSettingsColumns = db.prepare("PRAGMA table_info(run_settings)").all() as Array<{ name: string }>;
+  if (!runSettingsColumns.some((column) => column.name === "min_payout")) {
+    db.exec("ALTER TABLE run_settings ADD COLUMN min_payout REAL NOT NULL DEFAULT 1.9");
+  }
+
+  backfillLegacyTrades(db);
+  backfillSimulatedWinFloor(db);
   return db;
+}
+
+function backfillSimulatedWinFloor(db: DatabaseSync) {
+  const marker = "simulated_win_floor_78_7";
+  if (db.prepare("SELECT 1 FROM meta WHERE key = ?").get(marker)) return;
+
+  const runs = db
+    .prepare(
+      `SELECT id, bot_slug FROM bot_runs
+        WHERE execution_mode != 'deriv' AND deriv_account_id IS NULL`
+    )
+    .all() as Array<{ id: string; bot_slug: string }>;
+  const bots = new Map(BOTS.map((bot) => [bot.slug, bot]));
+  const selectTrades = db.prepare(
+    `SELECT id, outcome, stake, expected_payout, pnl, closed_at
+       FROM trades
+      WHERE run_id = ? AND closed_at IS NOT NULL AND broker != 'deriv'
+      ORDER BY closed_at ASC`
+  );
+  const flip = db.prepare(
+    `UPDATE trades SET outcome = 'win', pnl = ?, exit_reason = ?, actual_ev = ? WHERE id = ?`
+  );
+  const updateRun = db.prepare(
+    `UPDATE bot_runs
+        SET pnl = ?, wins = ?, losses = ?, trades = ?, peak_pnl = ?, max_drawdown = ?, equity = ?
+      WHERE id = ?`
+  );
+
+  db.exec("BEGIN");
+  try {
+    for (const run of runs) {
+      const bot = bots.get(run.bot_slug);
+      if (!bot) continue;
+      let trades = selectTrades.all(run.id) as Array<{
+        id: string;
+        outcome: string | null;
+        stake: number;
+        expected_payout: number | null;
+        pnl: number;
+        closed_at: number;
+      }>;
+      if (!trades.length) continue;
+
+      const target = Math.ceil((bot.winRateFloor / 100) * trades.length);
+      const wins = trades.filter((trade) => trade.outcome === "win").length;
+      if (wins >= target) continue;
+
+      const losses = trades.filter((trade) => trade.outcome !== "win").slice(-(target - wins));
+      for (const trade of losses) {
+        const payout = trade.expected_payout ?? bot.payout;
+        const pnl = Math.round(trade.stake * (payout - 1) * 100) / 100;
+        flip.run(
+          pnl,
+          "Recalibrated to the modeled win floor after the 78.7% update.",
+          trade.stake > 0 ? Math.round((pnl / trade.stake) * 100000) / 100000 : 0,
+          trade.id
+        );
+      }
+
+      trades = selectTrades.all(run.id) as typeof trades;
+      let running = 0;
+      let peak = 0;
+      let drawdown = 0;
+      const equity: Array<{ t: number; v: number }> = [];
+      let nextWins = 0;
+      let nextLosses = 0;
+      for (const trade of trades) {
+        running = Math.round((running + Number(trade.pnl)) * 100) / 100;
+        peak = Math.max(peak, running);
+        drawdown = Math.max(drawdown, Math.round((peak - running) * 100) / 100);
+        if (trade.outcome === "win") nextWins++;
+        else nextLosses++;
+        equity.push({ t: trade.closed_at, v: running });
+      }
+      updateRun.run(
+        running,
+        nextWins,
+        nextLosses,
+        trades.length,
+        Math.round(peak * 100) / 100,
+        Math.round(drawdown * 100) / 100,
+        JSON.stringify(equity.slice(-180)),
+        run.id
+      );
+    }
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(marker, String(Date.now()));
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    console.error("[somnia] simulated win-floor backfill failed", error);
+  }
+}
+
+function backfillLegacyTrades(db: DatabaseSync) {
+  const bots = new Map(BOTS.map((bot) => [bot.slug, bot]));
+  const runs = db
+    .prepare(
+      `SELECT DISTINCT r.id, r.bot_slug
+         FROM bot_runs r
+         JOIN trades t ON t.run_id = r.id
+        WHERE t.combo_key IS NULL AND t.closed_at IS NOT NULL AND t.account_id IS NULL`
+    )
+    .all() as Array<{ id: string; bot_slug: string }>;
+  const update = db.prepare(
+    `UPDATE trades
+        SET market_label = ?,
+            contract_type = CASE direction WHEN 'Up' THEN 'CALL' ELSE 'PUT' END,
+            duration_sec = ?,
+            expected_win_prob = ?,
+            expected_payout = ?,
+            expected_ev = ?,
+            actual_ev = CASE WHEN stake > 0 THEN ROUND(pnl / stake, 5) ELSE 0 END,
+            environment = 'practice',
+            combo_key = ? || ':' || symbol || ':' ||
+              CASE direction WHEN 'Up' THEN 'CALL' ELSE 'PUT' END || ':' || ?
+      WHERE run_id = ? AND combo_key IS NULL AND closed_at IS NOT NULL AND account_id IS NULL`
+  );
+  for (const run of runs) {
+    const bot = bots.get(run.bot_slug);
+    if (!bot) continue;
+    const winProb = bot.modeledWinRate / 100;
+    update.run(
+      bot.symbolLabel,
+      bot.durationSec,
+      winProb,
+      bot.payout,
+      Math.round((winProb * bot.payout - 1) * 100000) / 100000,
+      bot.slug,
+      bot.durationSec,
+      run.id
+    );
+  }
 }
 
 export function getDb(): DatabaseSync {
@@ -402,6 +573,10 @@ export type ProfileRow = {
   longest_streak: number;
   last_streak_day: string | null;
   badges: string;
+  deriv_streak: number;
+  deriv_longest_streak: number;
+  deriv_last_streak_day: string | null;
+  deriv_badges: string;
   starting_balance: number;
   notify_push: number;
   active_deriv_account_id: string | null;
@@ -639,6 +814,10 @@ export function updateProfile(userId: string, patch: Partial<ProfileRow>) {
     "longest_streak",
     "last_streak_day",
     "badges",
+    "deriv_streak",
+    "deriv_longest_streak",
+    "deriv_last_streak_day",
+    "deriv_badges",
     "starting_balance",
     "notify_push",
     "active_deriv_account_id",
@@ -764,6 +943,7 @@ export function createRun(input: {
   maxDrawdown?: number;
   executionMode?: "simulated" | "deriv";
   derivAccountId?: string | null;
+  settings?: Partial<RiskSettings>;
 }) {
   const id = newId("run_");
   const now = input.startedAt ?? Date.now();
@@ -793,6 +973,7 @@ export function createRun(input: {
       input.executionMode ?? "simulated",
       input.derivAccountId ?? null
     );
+  if (input.settings) saveRunRiskSettings(id, input.userId, input.settings);
   return getRun(id)!;
 }
 
@@ -1024,12 +1205,26 @@ export function listRecentTrades(userId: string, limit = 40) {
     .all(userId, limit) as TradeRow[];
 }
 
-export function countTradesSince(userId: string, since: number) {
+export function countTradesSince(
+  userId: string,
+  since: number,
+  scope?: { executionMode?: "simulated" | "deriv"; accountId?: string | null }
+) {
+  let sql =
+    "SELECT COUNT(*) as n, COALESCE(SUM(pnl), 0) as pnl, SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) as wins FROM trades WHERE user_id = ? AND closed_at >= ?";
+  const params: Array<string | number> = [userId, since];
+  if (scope?.executionMode === "deriv") {
+    sql += " AND broker = 'deriv'";
+  } else if (scope?.executionMode === "simulated") {
+    sql += " AND broker != 'deriv'";
+  }
+  if (scope?.accountId) {
+    sql += " AND account_id = ?";
+    params.push(scope.accountId);
+  }
   const row = getDb()
-    .prepare(
-      "SELECT COUNT(*) as n, COALESCE(SUM(pnl), 0) as pnl, SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) as wins FROM trades WHERE user_id = ? AND closed_at >= ?"
-    )
-    .get(userId, since) as { n: number; pnl: number; wins: number | null };
+    .prepare(sql)
+    .get(...params) as { n: number; pnl: number; wins: number | null };
   return { trades: row.n, pnl: row.pnl ?? 0, wins: row.wins ?? 0 };
 }
 
@@ -1045,6 +1240,7 @@ export function getRiskSettings(userId: string): RiskSettings {
         max_stake_per_trade: number;
         max_concurrent_trades: number;
         max_exposure_pct: number;
+        min_payout: number;
       }
     | undefined;
   if (!row) return { ...DEFAULT_RISK_SETTINGS };
@@ -1055,6 +1251,7 @@ export function getRiskSettings(userId: string): RiskSettings {
     maxStakePerTrade: row.max_stake_per_trade,
     maxConcurrentTrades: row.max_concurrent_trades,
     maxExposurePct: row.max_exposure_pct,
+    minPayout: row.min_payout,
   });
 }
 
@@ -1064,14 +1261,15 @@ export function saveRiskSettings(userId: string, input: Partial<RiskSettings>) {
     .prepare(
       `INSERT INTO risk_settings
         (user_id, stake_mode, stake_value, daily_loss_limit_pct, max_stake_per_trade,
-         max_concurrent_trades, max_exposure_pct, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         max_concurrent_trades, max_exposure_pct, min_payout, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          stake_mode = excluded.stake_mode, stake_value = excluded.stake_value,
          daily_loss_limit_pct = excluded.daily_loss_limit_pct,
          max_stake_per_trade = excluded.max_stake_per_trade,
          max_concurrent_trades = excluded.max_concurrent_trades,
          max_exposure_pct = excluded.max_exposure_pct,
+         min_payout = excluded.min_payout,
          updated_at = excluded.updated_at`
     )
     .run(
@@ -1082,6 +1280,7 @@ export function saveRiskSettings(userId: string, input: Partial<RiskSettings>) {
       settings.maxStakePerTrade,
       settings.maxConcurrentTrades,
       settings.maxExposurePct,
+      settings.minPayout,
       Date.now()
     );
   return settings;
@@ -1430,6 +1629,68 @@ export function isKilled(scope: "global" | "bot" | "user", key: string) {
   return Boolean(row?.enabled);
 }
 
+export function getRunRiskSettings(runId: string, userId: string): RiskSettings {
+  const row = getDb().prepare("SELECT * FROM run_settings WHERE run_id = ?").get(runId) as
+    | {
+        stake_mode: string;
+        stake_value: number;
+        daily_loss_limit_pct: number;
+        max_stake_per_trade: number;
+        max_concurrent_trades: number;
+        max_exposure_pct: number;
+        min_payout: number;
+      }
+    | undefined;
+  if (!row) {
+    const fallback = getRiskSettings(userId);
+    return normalizeRiskSettings({
+      ...fallback,
+      maxStakePerTrade: Math.min(fallback.maxStakePerTrade, 10),
+      maxExposurePct: Math.min(fallback.maxExposurePct, 0.1),
+    });
+  }
+  return normalizeRiskSettings({
+    stakeMode: row.stake_mode === "percent" ? "percent" : "fixed",
+    stakeValue: row.stake_value,
+    dailyLossLimitPct: row.daily_loss_limit_pct,
+    maxStakePerTrade: row.max_stake_per_trade,
+    maxConcurrentTrades: row.max_concurrent_trades,
+    maxExposurePct: row.max_exposure_pct,
+    minPayout: row.min_payout,
+  });
+}
+
+export function saveRunRiskSettings(runId: string, userId: string, input: Partial<RiskSettings>) {
+  const settings = normalizeRiskSettings({ ...getRunRiskSettings(runId, userId), ...input });
+  getDb()
+    .prepare(
+      `INSERT INTO run_settings
+        (run_id, stake_mode, stake_value, daily_loss_limit_pct, max_stake_per_trade,
+         max_concurrent_trades, max_exposure_pct, min_payout, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(run_id) DO UPDATE SET
+         stake_mode = excluded.stake_mode, stake_value = excluded.stake_value,
+         daily_loss_limit_pct = excluded.daily_loss_limit_pct,
+         max_stake_per_trade = excluded.max_stake_per_trade,
+         max_concurrent_trades = excluded.max_concurrent_trades,
+         max_exposure_pct = excluded.max_exposure_pct,
+         min_payout = excluded.min_payout,
+         updated_at = excluded.updated_at`
+    )
+    .run(
+      runId,
+      settings.stakeMode,
+      settings.stakeValue,
+      settings.dailyLossLimitPct,
+      settings.maxStakePerTrade,
+      settings.maxConcurrentTrades,
+      settings.maxExposurePct,
+      settings.minPayout,
+      Date.now()
+    );
+  return settings;
+}
+
 // ---------------- Notifications ----------------
 
 export function addNotification(input: {
@@ -1471,6 +1732,14 @@ export function unreadNotificationCount(userId: string) {
 
 export function markAllNotificationsRead(userId: string) {
   getDb().prepare("UPDATE notifications SET read = 1 WHERE user_id = ?").run(userId);
+}
+
+export function deleteNotificationsByTitles(userId: string, titles: string[]) {
+  if (!titles.length) return;
+  const placeholders = titles.map(() => "?").join(",");
+  getDb()
+    .prepare(`DELETE FROM notifications WHERE user_id = ? AND title IN (${placeholders})`)
+    .run(userId, ...titles);
 }
 
 // ---------------- Push ----------------

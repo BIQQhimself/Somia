@@ -42,15 +42,15 @@ export function Landing({ authed }: { authed: boolean }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] overflow-hidden">
         <div
           className="absolute -top-64 left-1/2 size-[900px] -translate-x-1/2 rounded-full blur-[130px]"
-          style={{ background: "radial-gradient(circle, rgba(62,232,169,0.13), transparent 62%)" }}
+          style={{ background: "radial-gradient(circle, rgba(215,243,106,0.13), transparent 62%)" }}
         />
         <div
           className="absolute -right-40 top-40 size-[520px] rounded-full blur-[120px]"
-          style={{ background: "radial-gradient(circle, rgba(143,125,255,0.15), transparent 66%)" }}
+          style={{ background: "radial-gradient(circle, rgba(184,168,255,0.15), transparent 66%)" }}
         />
       </div>
 
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.05] bg-[#05060a]/85 backdrop-blur-xl">
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.05] bg-[#06070b]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-[68px] max-w-6xl items-center justify-between px-5 lg:px-8">
           <Link href="/">
             <Logo size={30} />
@@ -159,7 +159,7 @@ export function Landing({ authed }: { authed: boolean }) {
             <motion.div
               animate={{ y: [0, -7, 0] }}
               transition={{ repeat: Infinity, duration: 5, ease: "easeInOut" }}
-              className="absolute -left-2 -top-3 z-20 w-[206px] rounded-2xl border border-white/10 bg-[#0d1117]/95 p-3 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:-left-6 sm:-top-5"
+              className="absolute -left-2 -top-3 z-20 w-[206px] rounded-2xl border border-white/10 bg-[#0f1118]/95 p-3 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:-left-6 sm:-top-5"
             >
               <div className="flex items-center gap-2.5">
                 <span className="grid size-8 place-items-center rounded-xl bg-mint/10 text-mint">
@@ -175,7 +175,7 @@ export function Landing({ authed }: { authed: boolean }) {
             <motion.div
               animate={{ y: [0, 8, 0] }}
               transition={{ repeat: Infinity, duration: 6, ease: "easeInOut", delay: 0.6 }}
-              className="absolute -bottom-2 -right-2 z-20 flex items-center gap-2.5 rounded-2xl border border-violet/25 bg-[#120f1d]/95 px-3.5 py-3 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:-right-6"
+              className="absolute -bottom-2 -right-2 z-20 flex items-center gap-2.5 rounded-2xl border border-violet/25 bg-[#121321]/95 px-3.5 py-3 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:-right-6"
             >
               <span className="grid size-8 place-items-center rounded-xl bg-violet/15 text-[#c4baff]">
                 <ShieldCheck size={14} />
@@ -216,8 +216,8 @@ export function Landing({ authed }: { authed: boolean }) {
                 </h2>
               </div>
               <p className="max-w-[330px] text-[13px] leading-relaxed text-muted">
-                Every bot has one job and a personality of its own. Start with Aurora — graduate when
-                you&apos;re ready.
+                Every bot has one job and a personality of its own. Every entry pays ≥1.90× and
+                models ≥78.7%. Start with Aurora.
               </p>
             </div>
           </Reveal>
@@ -227,29 +227,48 @@ export function Landing({ authed }: { authed: boolean }) {
               <Reveal key={bot.slug} delay={index * 0.05}>
                 <Link
                   href={authed ? `/app/bots/${bot.slug}` : "/signup"}
-                  className="card card-hover group flex h-full flex-col p-5"
+                  className="card card-hover group relative flex h-full flex-col overflow-hidden p-5"
                 >
+                  <span
+                    className="absolute inset-x-5 top-0 h-px opacity-70"
+                    style={{ background: `linear-gradient(90deg,transparent,${bot.accent},transparent)` }}
+                  />
                   <div className="flex items-start justify-between">
-                    <BotGlyph bot={bot} size={44} />
+                    <span className="index-num">0{index + 1}</span>
                     <div className="flex flex-col items-end gap-1.5">
                       <RiskBadge risk={bot.risk} />
                       {bot.recommended ? (
-                        <span className="rounded-full border border-mint/25 bg-mint/[0.08] px-2 py-0.5 text-[8.5px] font-semibold uppercase tracking-[0.12em] text-mint">
+                        <span className="whitespace-nowrap rounded-full border border-mint/25 bg-mint/[0.08] px-2 py-0.5 font-mono text-[7.5px] font-medium uppercase tracking-[0.12em] text-mint">
                           Start here
                         </span>
                       ) : null}
                     </div>
                   </div>
-                  <h3 className="mt-4 text-[17px] font-semibold tracking-[-0.03em] text-white">
-                    {bot.name}
-                  </h3>
-                  <p className="mt-1 text-[11.5px] leading-relaxed text-muted">{bot.tagline}</p>
-                  <div className="mt-auto flex items-end justify-between pt-6">
+                  <div className="mt-4 flex items-center gap-3">
+                    <BotGlyph bot={bot} size={44} mood={index % 2 === 0 ? "focused" : "happy"} active={index === 0} />
+                    <div className="min-w-0">
+                      <h3 className="display truncate text-[20px] font-semibold tracking-[-0.035em] text-white">
+                        {bot.name}
+                      </h3>
+                      <p className="mt-0.5 truncate text-[11px] text-muted">{bot.tagline}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 h-9 overflow-hidden">
+                    <Sparkline
+                      data={Array.from({ length: 14 }, (_, i) => i * 0.7 + Math.sin(i * 0.9 + index) * 1.6 + (i % 3) * 0.3)}
+                      height={38}
+                      strokeWidth={1.5}
+                      color={bot.accent}
+                      fill={false}
+                      showDot
+                    />
+                  </div>
+                  <div className="mt-auto flex items-end justify-between border-t border-white/[0.06] pt-4">
                     <div>
-                      <p className="num text-[18px] font-semibold" style={{ color: bot.accent }}>
+                      <p className="num text-[18px] font-medium" style={{ color: bot.accent }}>
                         +{bot.modeled30d}%
                       </p>
-                      <p className="text-[9px] uppercase tracking-[0.12em] text-faint">30-day model</p>
+                      <p className="mt-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-faint">30-day model</p>
                     </div>
                     <span className="flex items-center gap-1 text-[11px] text-muted transition-colors group-hover:text-white">
                       Details <ChevronRight size={12} />
@@ -259,7 +278,7 @@ export function Landing({ authed }: { authed: boolean }) {
               </Reveal>
             ))}
             <Reveal delay={0.25}>
-              <div className="relative flex h-full min-h-[190px] flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.07] bg-[linear-gradient(150deg,rgba(62,232,169,0.09),rgba(143,125,255,0.07))] p-5">
+              <div className="relative flex h-full min-h-[190px] flex-col justify-between overflow-hidden rounded-3xl border border-white/[0.07] bg-[linear-gradient(150deg,rgba(215,243,106,0.09),rgba(184,168,255,0.07))] p-5">
                 <div>
                   <p className="kicker">All five together</p>
                   <p className="mt-3 text-[16px] font-medium leading-snug text-white">
@@ -267,6 +286,11 @@ export function Landing({ authed }: { authed: boolean }) {
                     <br />
                     Run up to five at once.
                   </p>
+                  <div className="mt-5 flex -space-x-2">
+                    {BOTS.map((bot) => (
+                      <BotGlyph key={bot.slug} bot={bot} size={26} className="ring-2 ring-[#0c0e16]" />
+                    ))}
+                  </div>
                 </div>
                 <Link
                   href={ctaHref}
@@ -314,10 +338,10 @@ export function Landing({ authed }: { authed: boolean }) {
             </Reveal>
 
             <Reveal delay={0.1}>
-              <div className="relative overflow-hidden rounded-[28px] border border-violet/20 bg-[linear-gradient(155deg,rgba(143,125,255,0.16),rgba(10,12,17,0.9))] p-6 sm:p-7">
+              <div className="relative overflow-hidden rounded-[28px] border border-violet/20 bg-[linear-gradient(155deg,rgba(184,168,255,0.16),rgba(10,12,17,0.9))] p-6 sm:p-7">
                 <div
                   className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full blur-[70px]"
-                  style={{ background: "rgba(143,125,255,0.3)" }}
+                  style={{ background: "rgba(184,168,255,0.3)" }}
                 />
                 <div className="relative flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -429,10 +453,10 @@ export function Landing({ authed }: { authed: boolean }) {
         </section>
 
         <Reveal>
-          <section className="relative mt-24 overflow-hidden rounded-[32px] border border-white/[0.09] bg-[linear-gradient(150deg,rgba(62,232,169,0.13),rgba(11,14,19,0.9)_55%,rgba(143,125,255,0.1))] px-6 py-14 text-center sm:py-20">
+          <section className="relative mt-24 overflow-hidden rounded-[32px] border border-white/[0.09] bg-[linear-gradient(150deg,rgba(215,243,106,0.13),rgba(11,14,19,0.9)_55%,rgba(184,168,255,0.1))] px-6 py-14 text-center sm:py-20">
             <div
               className="pointer-events-none absolute left-1/2 top-0 size-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[100px]"
-              style={{ background: "rgba(62,232,169,0.22)" }}
+              style={{ background: "rgba(215,243,106,0.22)" }}
             />
             <div className="relative">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-white/60">
@@ -499,8 +523,8 @@ function PhonePreview() {
   const aurora = getBot("aurora")!;
   const pulse = getBot("pulse")!;
   return (
-    <div className="relative rounded-[38px] border border-white/12 bg-[#080a0f] p-2.5 shadow-[0_50px_120px_-40px_rgba(0,0,0,0.95)]">
-      <div className="relative overflow-hidden rounded-[30px] border border-white/[0.06] bg-[#07090d] px-4 pb-5 pt-3">
+    <div className="relative rounded-[38px] border border-white/12 bg-[#080a10] p-2.5 shadow-[0_50px_120px_-40px_rgba(0,0,0,0.95)]">
+      <div className="relative overflow-hidden rounded-[30px] border border-white/[0.06] bg-[#080a10] px-4 pb-5 pt-3">
         <div className="mx-auto mb-3 flex items-center justify-between">
           <span className="h-1.5 w-14 rounded-full bg-white/10" />
           <span className="text-[8px] font-medium tracking-[0.2em] text-white/25">SOMNIA</span>
@@ -530,7 +554,7 @@ function PhonePreview() {
               data={[0, 2.4, 4.1, 3.6, 6.8, 8.2, 7.4, 10.6, 12.4, 15.8, 14.9, 18.4]}
               height={54}
               strokeWidth={1.6}
-              color="#3ee8a9"
+              color="#d7f36a"
             />
           </div>
         </div>

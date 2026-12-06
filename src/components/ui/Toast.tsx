@@ -61,7 +61,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="pointer-events-auto flex w-full max-w-[420px] items-start gap-3 rounded-2xl border border-white/10 bg-[#11151c]/95 px-4 py-3.5 shadow-[0_18px_50px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl"
+              className="pointer-events-auto flex w-full max-w-[420px] items-start gap-3 rounded-2xl border border-white/10 bg-[#121521]/95 px-4 py-3.5 shadow-[0_18px_50px_-18px_rgba(0,0,0,0.9)] backdrop-blur-xl"
             >
               <span
                 className={

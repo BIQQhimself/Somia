@@ -7,7 +7,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, Sparkles, X } from "lucide-react";
 import { LogoMark } from "@/components/ui/Logo";
 import { BotGlyph } from "@/components/ui/BotGlyph";
-import { useToast } from "@/components/ui/Toast";
 import { getBot, type RiskTier } from "@/lib/bots";
 import { cn, money } from "@/lib/utils";
 
@@ -56,16 +55,15 @@ export function OnboardingFlow({
   botSlug,
   risk,
   accountId,
-  real,
 }: {
   botSlug: string;
   risk: RiskTier;
   accountId?: string;
-  real?: boolean;
 }) {
   const bot = getBot(botSlug) ?? getBot("aurora")!;
   const router = useRouter();
-  const toast = useToast();
+  const isDeriv = Boolean(accountId && accountId !== "simulated");
+  const totalSteps = isDeriv ? 3 : 4;
   const [step, setStep] = useState(0);
   const [experience, setExperience] = useState<Experience | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
@@ -83,7 +81,7 @@ export function OnboardingFlow({
     step === 0 ? Boolean(experience) : step === 1 ? Boolean(goal) : step === 2 ? Boolean(comfort) : Boolean(capital);
 
   const next = () => {
-    if (step < QUESTIONS.length) setStep((value) => value + 1);
+    if (step < totalSteps - 1) setStep((value) => value + 1);
   };
   const back = () => {
     if (step > 0) setStep((value) => value - 1);
@@ -111,42 +109,15 @@ export function OnboardingFlow({
         return;
       }
 
-      const dashboard = await fetch("/api/dashboard", { cache: "no-store" })
-        .then((response) => response.json())
-        .catch(() => null);
-      if (!dashboard?.account && !dashboard?.deriv?.accounts?.length) {
-        await fetch("/api/account/practice", { method: "POST" }).catch(() => null);
-      }
-
-      const start = () =>
-        fetch(`/api/bots/${bot.slug}/start`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            riskTier: comfort ?? risk,
-            accountId: accountId || undefined,
-            confirmReal: Boolean(real),
-          }),
-        });
-
-      const startResponse = await start();
-      const payload = await startResponse.json().catch(() => ({}));
-      if (!startResponse.ok) {
-        if (payload.error === "deriv_required") {
-          toast.error("One last step", "Connect Deriv to switch your new bot on.");
-          router.push("/app/profile?connect=1");
-          return;
-        }
-        setError(payload.message ?? payload.error ?? "Could not start this bot.");
-        setPhase("questions");
-        return;
-      }
-
       setPhase("done");
       setTimeout(() => {
-        router.push("/app");
+        router.push(
+          `/app/bots/${bot.slug}/configure?risk=${comfort ?? risk}&account=${encodeURIComponent(
+            accountId ?? "simulated"
+          )}`
+        );
         router.refresh();
-      }, 1900);
+      }, 1400);
     } catch {
       setError("Network error. Try again.");
       setPhase("questions");
@@ -164,7 +135,7 @@ export function OnboardingFlow({
         >
           <span className="absolute -inset-10 rounded-full blur-2xl" style={{ background: `${bot.accent}22` }} />
           <span className="relative block">
-            <BotGlyph bot={bot} size={92} className="rounded-[28px]" />
+            <BotGlyph bot={bot} size={92} className="rounded-[28px]" mood="happy" active />
           </span>
           <motion.span
             className="absolute -inset-4 rounded-[40px] border"
@@ -188,7 +159,7 @@ export function OnboardingFlow({
           transition={{ delay: 0.38 }}
           className="display mt-3 text-[32px] text-white"
         >
-          {phase === "starting" ? `${bot.name} is on watch` : "Your night shift begins"}
+          {phase === "starting" ? "Saving your answers" : "One last decision"}
         </motion.h1>
         <motion.div
           initial={{ opacity: 0 }}
@@ -220,7 +191,7 @@ export function OnboardingFlow({
         {phase === "starting" ? (
           <Loader2 size={18} className="mt-8 animate-spin text-mint" />
         ) : (
-          <p className="mt-8 text-[11.5px] text-faint">Taking you to your dashboard…</p>
+          <p className="mt-8 text-[11.5px] text-faint">Taking you to position sizing…</p>
         )}
       </main>
     );
@@ -243,7 +214,7 @@ export function OnboardingFlow({
       </div>
 
       <div className="mt-7 flex gap-1.5">
-        {[0, 1, 2, 3].map((index) => (
+        {Array.from({ length: totalSteps }, (_, index) => index).map((index) => (
           <div key={index} className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
             <motion.div
               className="h-full rounded-full bg-mint"
@@ -303,13 +274,13 @@ export function OnboardingFlow({
           <button onClick={back} aria-label="Back" className="btn btn-ghost size-12 shrink-0 rounded-full p-0">
             <ArrowLeft size={17} />
           </button>
-          {step < QUESTIONS.length ? (
+          {step < totalSteps - 1 ? (
             <button onClick={next} disabled={!canContinue} className="btn btn-primary h-12 flex-1 text-[14px]">
               Continue <ArrowRight size={16} />
             </button>
           ) : (
             <button onClick={finish} className="btn btn-primary h-12 flex-1 text-[14px]">
-              <Sparkles size={16} /> Start {bot.name}
+              <Sparkles size={16} /> Continue
             </button>
           )}
         </div>
@@ -349,7 +320,7 @@ function QuestionStep({
               className={cn(
                 "flex w-full items-center gap-3.5 rounded-2xl border px-4 py-4 text-left transition-all duration-200",
                 selected
-                  ? "border-mint/40 bg-mint/[0.07] shadow-[0_0_0_1px_rgba(62,232,169,0.1)]"
+                  ? "border-mint/40 bg-mint/[0.07] shadow-[0_0_0_1px_rgba(215,243,106,0.1)]"
                   : "border-white/[0.07] bg-white/[0.025] hover:border-white/15"
               )}
             >
@@ -359,7 +330,7 @@ function QuestionStep({
                   selected ? "border-mint bg-mint" : "border-white/20"
                 )}
               >
-                {selected ? <Check size={11} className="text-[#03221a]" /> : null}
+                {selected ? <Check size={11} className="text-[#12160a]" /> : null}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-medium text-white">{option.label}</span>
@@ -393,7 +364,7 @@ function CapitalStep({ capital, onSelect }: { capital: number; onSelect: (value:
               className={cn(
                 "relative rounded-2xl border px-4 py-4 text-left transition-all duration-200",
                 selected
-                  ? "border-mint/40 bg-mint/[0.07] shadow-[0_0_0_1px_rgba(62,232,169,0.1)]"
+                  ? "border-mint/40 bg-mint/[0.07] shadow-[0_0_0_1px_rgba(215,243,106,0.1)]"
                   : "border-white/[0.07] bg-white/[0.025] hover:border-white/15"
               )}
             >
@@ -404,7 +375,7 @@ function CapitalStep({ capital, onSelect }: { capital: number; onSelect: (value:
                 simulated
               </span>
               {selected ? (
-                <span className="absolute right-3 top-3 grid size-4 place-items-center rounded-full bg-mint text-[#03221a]">
+                <span className="absolute right-3 top-3 grid size-4 place-items-center rounded-full bg-mint text-[#12160a]">
                   <Check size={10} />
                 </span>
               ) : null}

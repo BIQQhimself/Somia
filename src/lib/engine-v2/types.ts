@@ -66,6 +66,7 @@ export type Selection = Candidate & {
   comboKey: string;
   expectedValue: number;
   safetyMargin: number;
+  liveProbe?: boolean;
 };
 
 export type ComboStats = {
@@ -105,6 +106,7 @@ export type RiskSettings = {
   maxStakePerTrade: number;
   maxConcurrentTrades: number;
   maxExposurePct: number;
+  minPayout: number;
 };
 
 export type OpenPosition = {
@@ -124,7 +126,8 @@ export type RiskRequest = {
   dailyPnl: number;
   settings: RiskSettings;
   openPositions: OpenPosition[];
-  candidate: Pick<Selection, "comboKey" | "market" | "estimatedExpectancy">;
+  candidate: Pick<Selection, "comboKey" | "market" | "estimatedExpectancy" | "payout" | "estimatedWinRate">;
+  minWinRate?: number;
 };
 
 export type RiskDecision =

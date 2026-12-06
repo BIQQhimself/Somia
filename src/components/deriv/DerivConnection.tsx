@@ -140,7 +140,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
   return (
     <>
       <section className={cn("card relative overflow-hidden scroll-mt-24 p-5 transition-shadow duration-500 sm:p-6", highlight && "ring-2 ring-mint/40")}>
-        <div className="pointer-events-none absolute -right-16 -top-20 size-48 rounded-full bg-[#ff444f]/25 opacity-40 blur-[60px]" />
+        <div className="pointer-events-none absolute -right-16 -top-20 size-48 rounded-full bg-rose/[0.12] opacity-30 blur-[70px]" />
         <div className="relative flex items-start justify-between gap-3">
           <div>
             <p className="kicker">Broker</p>
@@ -152,7 +152,7 @@ export function DerivConnection({ highlight }: { highlight?: boolean }) {
         </div>
 
         {!deriv.accounts.length ? (
-          <div className="relative mt-5 rounded-2xl border border-[#ff444f]/15 bg-gradient-to-br from-[#ff444f]/[0.07] via-white/[0.02] to-transparent p-4 sm:p-5">
+          <div className="relative mt-5 rounded-2xl border border-rose/10 bg-gradient-to-br from-rose/[0.045] via-white/[0.02] to-transparent p-4 sm:p-5">
             <div className="flex items-start gap-3">
               <DerivLockup />
               <span className="mt-0.5 inline-flex items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[8.5px] font-semibold uppercase tracking-[0.1em] text-faint">

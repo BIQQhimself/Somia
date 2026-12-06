@@ -57,12 +57,12 @@ export function Sheet({
               exit={{ y: "100%", opacity: 0.5 }}
               transition={{ type: "spring", stiffness: 340, damping: 34 }}
               className={cn(
-                "relative w-full overflow-hidden rounded-t-[30px] border border-white/10 bg-[#0a0d12] pb-[calc(var(--safe-bottom)+22px)] shadow-[0_-24px_80px_-20px_rgba(0,0,0,0.9)] sm:max-w-[460px] sm:rounded-[28px] sm:pb-0",
+                "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[30px] border border-white/10 bg-[#0c0e16] shadow-[0_-24px_80px_-20px_rgba(0,0,0,0.9)] sm:max-h-[90vh] sm:max-w-[460px] sm:rounded-[28px]",
                 className
               )}
             >
               <div className="mx-auto mt-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
-              <div className="px-6 pb-6 pt-4 sm:p-6">
+              <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-6 pb-6 pt-4 sm:p-6">
                 <div className="mb-5 flex items-start justify-between gap-4">
                   <div>
                     {title ? (
@@ -83,7 +83,7 @@ export function Sheet({
                 {children}
               </div>
               {footer ? (
-                <div className="border-t border-white/[0.06] px-6 pb-5 pt-4">{footer}</div>
+                <div className="shrink-0 border-t border-white/[0.06] px-6 pb-[calc(var(--safe-bottom)+18px)] pt-4 sm:pb-5">{footer}</div>
               ) : null}
             </motion.div>
           </div>

@@ -112,7 +112,7 @@ export const MARKET_CATALOG: MarketInfo[] = [
     base: 1.0842,
     decimals: 5,
     session: { openHour: 0, closeHour: 23, weekdaysOnly: true },
-    payouts: { CALL: 1.88, PUT: 1.88 },
+    payouts: { CALL: 1.9, PUT: 1.9 },
   }),
   market({
     symbol: "frxGBPUSD",
@@ -122,7 +122,7 @@ export const MARKET_CATALOG: MarketInfo[] = [
     base: 1.2671,
     decimals: 5,
     session: { openHour: 0, closeHour: 23, weekdaysOnly: true },
-    payouts: { CALL: 1.87, PUT: 1.87 },
+    payouts: { CALL: 1.9, PUT: 1.9 },
   }),
   market({
     symbol: "frxUSDJPY",
@@ -132,7 +132,7 @@ export const MARKET_CATALOG: MarketInfo[] = [
     base: 149.32,
     decimals: 3,
     session: { openHour: 0, closeHour: 23, weekdaysOnly: true },
-    payouts: { CALL: 1.88, PUT: 1.88 },
+    payouts: { CALL: 1.9, PUT: 1.9 },
   }),
   market({
     symbol: "frxXAUUSD",
@@ -151,7 +151,7 @@ export const MARKET_CATALOG: MarketInfo[] = [
     volatility: 0.0007,
     base: 43250,
     decimals: 2,
-    payouts: { CALL: 1.86, PUT: 1.86 },
+    payouts: { CALL: 1.9, PUT: 1.9 },
   }),
   market({
     symbol: "cryETHUSD",
@@ -160,7 +160,7 @@ export const MARKET_CATALOG: MarketInfo[] = [
     volatility: 0.0009,
     base: 2280,
     decimals: 2,
-    payouts: { CALL: 1.85, PUT: 1.85 },
+    payouts: { CALL: 1.9, PUT: 1.9 },
   }),
   market({
     symbol: "OTC_SPC",
@@ -180,7 +180,7 @@ export const MARKET_CATALOG: MarketInfo[] = [
     base: 16820,
     decimals: 2,
     session: { openHour: 0, closeHour: 23, weekdaysOnly: true },
-    payouts: { CALL: 1.89, PUT: 1.89 },
+    payouts: { CALL: 1.9, PUT: 1.9 },
   }),
 ];
 

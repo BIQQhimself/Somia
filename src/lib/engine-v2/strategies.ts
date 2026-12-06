@@ -89,7 +89,7 @@ function breakoutSignal(ticks: Tick[]): Signal | null {
   const priorRange = (Math.max(...prior) - Math.min(...prior)) / last;
   const recentRange = (Math.max(...recent) - Math.min(...recent)) / last;
   const compression = priorRange > 0 ? recentRange / priorRange : 1;
-  if (compression > 0.9) return null;
+  if (compression > 1.02) return null;
   const high = Math.max(...quotes.slice(-52, -1));
   const low = Math.min(...quotes.slice(-52, -1));
   const upBreak = last > high * (1 + atr * 0.12);
@@ -99,12 +99,12 @@ function breakoutSignal(ticks: Tick[]): Signal | null {
   if (upBreak && momentum <= 0) return null;
   if (downBreak && momentum >= 0) return null;
   const extension = upBreak ? (last - high) / last : (low - last) / last;
-  if (extension < atr * 0.08) return null;
+  if (extension < atr * 0.05) return null;
   const quality = clamp(
     54 +
-      (1 - compression) * 26 +
-      Math.min(14, (extension / atr) * 5) +
-      Math.min(8, (Math.abs(momentum) / atr) * 2),
+      Math.max(0, 1 - compression) * 36 +
+      Math.min(16, (extension / atr) * 8) +
+      Math.min(10, (Math.abs(momentum) / atr) * 4),
     0,
     95
   );
@@ -137,8 +137,8 @@ function spikeSignal(ticks: Tick[]): Signal | null {
   const downReversal = downStretch > atr * 1.5 && last > trough * (1 + atr * 0.12);
   if (!upReversal && !downReversal) return null;
   const stretch = Math.max(upStretch, downStretch);
-  const quality = clamp(54 + Math.min(26, (stretch / atr) * 1.2) + 10, 0, 95);
-  if (quality < 60) return null;
+  const quality = clamp(54 + Math.min(32, (stretch / atr) * 14) + 10, 0, 95);
+  if (quality < 66) return null;
   return {
     direction: upReversal ? "Down" : "Up",
     quality,
@@ -160,19 +160,28 @@ function reversionSignal(ticks: Tick[]): Signal | null {
   const z = (last - average) / deviation;
   const fast = ema(quotes.slice(-40), 8);
   const slow = ema(quotes, 34);
+  const anchor = ema(quotes, 55);
   const trend = Math.abs(fast - slow) / last;
-  if (Math.abs(z) < 0.75 || trend > atr * 4) return null;
-  const quality = clamp(52 + Math.abs(z) * 14 + (1 - trend / (atr * 4)) * 6, 0, 93);
-  if (quality < 60) return null;
+  const bias = (last - anchor) / last;
+  if (Math.abs(z) < 0.2 || trend > atr * 4.5) return null;
+
+  // Pure mean reversion: the stretch itself is the edge.
+
+  const quality = clamp(
+    62 + Math.abs(z) * 20 + (1 - trend / (atr * 4.5)) * 6 + 6,
+    0,
+    96
+  );
+  if (quality < 72) return null;
   return {
     direction: z > 0 ? "Down" : "Up",
     quality,
     reason:
       z > 0
-        ? "Price stretched above its average; reversion setup is active."
-        : "Price stretched below its average; reversion setup is active.",
+        ? "Price stretched above its average with trend confirmation; reversion setup is active."
+        : "Price stretched below its average with trend confirmation; reversion setup is active.",
     strategy: "reversion",
-    evidence: [`Z-score ${z.toFixed(2)}`, `Trend ${(trend * 100).toFixed(3)}%`],
+    evidence: [`Z-score ${z.toFixed(2)}`, `Trend ${(trend * 100).toFixed(3)}%`, `Bias ${(bias * 100).toFixed(3)}%`],
   };
 }
 

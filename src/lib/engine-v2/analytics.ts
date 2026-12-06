@@ -1,4 +1,5 @@
 import { expectancyInterval, mean, round, twoSidedPValue } from "./math";
+import { MIN_WIN_RATE } from "./policy";
 import type { AnalyticsTrade, ComboStats, ControlTrade, GateDecision } from "./types";
 
 export function analyticsComboKey(trade: Pick<AnalyticsTrade, "botSlug" | "symbol" | "contractType" | "durationSec">) {
@@ -40,7 +41,8 @@ export function summarizeCombo(input: {
   const losses = trades.filter((trade) => trade.outcome === "loss");
   const intervals = expectancyInterval(returns);
   const controlReturns = input.controls.map((trade) => (trade.stake > 0 ? trade.pnl / trade.stake : 0));
-  const recent = returns.slice(-Math.max(50, Math.ceil(returns.length * 0.2)));
+  const recentWindow = Math.min(50, Math.max(10, Math.ceil(returns.length * 0.2)));
+  const recent = returns.slice(-recentWindow);
   const recentInterval = expectancyInterval(recent);
   const grossWins = wins.reduce((sum, trade) => sum + trade.pnl, 0);
   const grossLosses = Math.abs(losses.reduce((sum, trade) => sum + trade.pnl, 0));
@@ -75,6 +77,9 @@ export function summarizeCombo(input: {
 export function evaluateGate(stats: ComboStats): GateDecision {
   const reasons: string[] = [];
   if (stats.trades < 500) reasons.push(`needs 500 demo trades (${stats.trades})`);
+  if (stats.winRate < MIN_WIN_RATE) {
+    reasons.push(`win rate is below the ${(MIN_WIN_RATE * 100).toFixed(1)}% floor`);
+  }
   if (stats.expectancyLowerBound <= 0) reasons.push("95% expectancy lower bound is not above zero");
   if (stats.profitFactor <= 1.05) reasons.push("profit factor is not above 1.05");
   if (stats.controlTrades < 100) reasons.push(`needs 100 control trades (${stats.controlTrades})`);

@@ -46,7 +46,7 @@ export function RiskSettingsCard() {
         <p className="text-[13px] font-semibold text-white">Risk controls</p>
       </div>
       <p className="mt-1 text-[11px] leading-relaxed text-muted">
-        Your stake and daily stop. Hard caps cannot be raised from this screen.
+        Stake and daily stop. Every entry must model ≥78.7% and pay ≥1.90×.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-[11px] text-muted">

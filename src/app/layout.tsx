@@ -1,25 +1,45 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Serif, Inter } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  IBM_Plex_Mono,
+  Instrument_Sans,
+  Instrument_Serif,
+} from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
 import { PwaRegister } from "@/components/app/PwaRegister";
 
-const inter = Inter({
+const body = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-instrument",
   display: "swap",
 });
 
-const display = Instrument_Serif({
+const display = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-bricolage",
+  display: "swap",
+});
+
+const serif = Instrument_Serif({
   weight: "400",
   style: ["normal", "italic"],
   subsets: ["latin"],
-  variable: "--font-display",
+  variable: "--font-instrument-serif",
+  display: "swap",
+});
+
+const mono = IBM_Plex_Mono({
+  weight: ["400", "500", "600"],
+  subsets: ["latin"],
+  variable: "--font-plex",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://somnia.app"),
+  metadataBase: new URL(
+    process.env.SOMNIA_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || "https://somnia.app"
+  ),
   title: {
     default: "Somnia — Your money works the night shift",
     template: "%s · Somnia",
@@ -51,7 +71,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05060a",
+  themeColor: "#06070b",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -61,7 +81,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className={`${inter.variable} ${display.variable} font-sans antialiased`}>
+      <body
+        className={`${body.variable} ${display.variable} ${serif.variable} ${mono.variable} font-sans antialiased`}
+      >
         <div className="app-bg" />
         <div className="app-noise" />
         <ToastProvider>{children}</ToastProvider>

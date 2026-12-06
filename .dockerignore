@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.github
+.data
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+npm-debug.log*
+coverage
+tests
+AGENTS.md
+RAILWAY.md
+README.md

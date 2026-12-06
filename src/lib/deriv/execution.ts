@@ -258,9 +258,11 @@ export async function manageLiveTrade(input: {
     };
   }
 
-  const target = Math.max(0.02, Number(trade.stake) * 0.35);
-  const stop = -Math.max(0.02, Number(trade.stake) * 0.7);
-  const shouldSell = contract.is_valid_to_sell && (profit >= target || profit <= stop);
+  // Binary contracts pay the full 1.9x only at expiry. Selling a winner early
+  // truncates the payout and turns a positive-edge trade into a thin one, so
+  // only cut a deeply losing contract.
+  const stop = -Math.max(0.02, Number(trade.stake) * 0.8);
+  const shouldSell = contract.is_valid_to_sell && profit <= stop;
   if (shouldSell) {
     const sell = await connection.request<{
       sell?: { sold_for?: number; balance_after?: number };
@@ -274,10 +276,7 @@ export async function manageLiveTrade(input: {
         exitPrice: soldFor,
         pnl,
         outcome: pnl >= 0 ? "win" : "loss",
-        exitReason:
-          pnl >= 0
-            ? "Live target hit — sold on Deriv."
-            : "Live stop hit — sold on Deriv.",
+        exitReason: "Live stop hit — sold on Deriv.",
         digit,
         brokerStatus: "sold",
         balanceAfter: balanceAfter > 0 ? balanceAfter : undefined,

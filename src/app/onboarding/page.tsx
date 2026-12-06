@@ -22,7 +22,6 @@ export default async function OnboardingPage({
       botSlug={params.bot ?? "aurora"}
       risk={risk}
       accountId={params.account}
-      real={params.real === "1"}
     />
   );
 }
