@@ -274,7 +274,9 @@ export function AdminOverview({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-[11.5px] text-white">{user.name}</span>
-                      {user.role === "admin" ? <Badge tone="gold">admin</Badge> : null}
+                      {user.role !== "user" ? (
+                        <Badge tone="gold">{user.role === "super_admin" ? "super admin" : "admin"}</Badge>
+                      ) : null}
                       {user.status === "suspended" ? <Badge tone="rose">paused</Badge> : null}
                     </span>
                     <span className="mt-0.5 block truncate text-[9.5px] text-faint">{user.email}</span>

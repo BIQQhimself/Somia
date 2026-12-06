@@ -1,3 +1,4 @@
+import type { UserRole } from "./db";
 import type { PlatformSettings } from "./platform";
 
 export type AdminSettings = PlatformSettings;
@@ -6,7 +7,7 @@ export type AdminUserSummary = {
   id: string;
   email: string;
   name: string;
-  role: "admin" | "user";
+  role: UserRole;
   status: "active" | "suspended";
   createdAt: number;
   lastLoginAt: number | null;

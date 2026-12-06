@@ -91,6 +91,27 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
+  if (target.role === "super_admin" && action.action === "set_role") {
+    return NextResponse.json(
+      { error: "super_admin_protected", message: "The super admin role cannot be changed." },
+      { status: 409 }
+    );
+  }
+
+  if (
+    target.role === "super_admin" &&
+    admin.id !== target.id &&
+    (action.action === "suspend" ||
+      action.action === "reset_password" ||
+      action.action === "revoke_sessions" ||
+      action.action === "disconnect_deriv")
+  ) {
+    return NextResponse.json(
+      { error: "super_admin_protected", message: "Only the super admin can manage this account." },
+      { status: 409 }
+    );
+  }
+
   if (action.action === "suspend") {
     setUserStatus(id, "suspended", action.reason);
     deleteSessionsForUser(id);

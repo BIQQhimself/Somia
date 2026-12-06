@@ -160,6 +160,7 @@ export function AdminUsers({ onChanged }: { onChanged: () => void }) {
           </Select>
           <Select value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="all">All roles</option>
+            <option value="super_admin">Super admins</option>
             <option value="admin">Admins</option>
             <option value="user">Members</option>
           </Select>
@@ -200,7 +201,9 @@ export function AdminUsers({ onChanged }: { onChanged: () => void }) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="truncate text-[11.5px] font-medium text-white">{user.name}</p>
-                          {user.role === "admin" ? <Badge tone="gold">admin</Badge> : null}
+                          {user.role !== "user" ? (
+                            <Badge tone="gold">{user.role === "super_admin" ? "super admin" : "admin"}</Badge>
+                          ) : null}
                         </div>
                         <p className="mt-0.5 max-w-[220px] truncate text-[9.5px] text-faint">{user.email}</p>
                       </div>
@@ -267,7 +270,9 @@ export function AdminUsers({ onChanged }: { onChanged: () => void }) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h2 className="truncate text-[16px] font-semibold text-white">{detail?.name ?? "Loading account"}</h2>
-                      {detail?.role === "admin" ? <Badge tone="gold">admin</Badge> : null}
+                      {detail && detail.role !== "user" ? (
+                        <Badge tone="gold">{detail.role === "super_admin" ? "super admin" : "admin"}</Badge>
+                      ) : null}
                       {detail ? <Badge tone={detail.status === "active" ? "mint" : "rose"}>{detail.status}</Badge> : null}
                     </div>
                     <p className="mt-0.5 truncate text-[10.5px] text-faint">{detail?.email ?? "Fetching profile…"}</p>
@@ -360,13 +365,19 @@ export function AdminUsers({ onChanged }: { onChanged: () => void }) {
                       >
                         <LogOut size={13} /> Revoke sessions
                       </Button>
-                      <Button
-                        tone="ghost"
-                        onClick={() => void runAction({ action: "set_role", role: detail.role === "admin" ? "user" : "admin" })}
-                        loading={busy === "set_role"}
-                      >
-                        <UserRound size={13} /> {detail.role === "admin" ? "Make member" : "Make admin"}
-                      </Button>
+                      {detail.role === "super_admin" ? (
+                        <Button tone="ghost" disabled>
+                          <ShieldCheck size={13} /> Protected owner
+                        </Button>
+                      ) : (
+                        <Button
+                          tone="ghost"
+                          onClick={() => void runAction({ action: "set_role", role: detail.role === "admin" ? "user" : "admin" })}
+                          loading={busy === "set_role"}
+                        >
+                          <UserRound size={13} /> {detail.role === "admin" ? "Make member" : "Make admin"}
+                        </Button>
+                      )}
                       <Button
                         tone="danger"
                         onClick={() =>

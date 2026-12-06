@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clientKey, hashPassword, isSameOrigin, rateLimit, startSession } from "@/lib/auth";
 import { createPracticeAccount } from "@/lib/account";
-import { addNotification, createUser, findUserByEmail, getPlatformSettings } from "@/lib/db";
+import { addNotification, createUser, findUserByEmail, findUserById, getPlatformSettings } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -54,11 +54,14 @@ export async function POST(request: Request) {
     capital: settings.startingBalance,
   });
   createPracticeAccount(userId, settings.startingBalance);
+  const isOwner = findUserById(userId)?.role === "super_admin";
   addNotification({
     userId,
     kind: "welcome",
-    title: "Welcome to Somnia",
-    body: "Your practice account is ready. Pick a bot and let it work — or connect Deriv to trade on demo or real.",
+    title: isOwner ? "You own this Somnia" : "Welcome to Somnia",
+    body: isOwner
+      ? "Your account is the platform owner. Open the admin console to review users, risk controls and the audit log."
+      : "Your practice account is ready. Pick a bot and let it work — or connect Deriv to trade on demo or real.",
   });
   await startSession(userId);
 

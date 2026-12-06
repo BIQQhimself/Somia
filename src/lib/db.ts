@@ -334,6 +334,16 @@ function init() {
     CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
   `);
 
+  const hasSuperAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'super_admin' LIMIT 1").get();
+  if (!hasSuperAdmin) {
+    const firstRealUser = db
+      .prepare("SELECT id FROM users WHERE password_hash IS NOT NULL ORDER BY created_at ASC LIMIT 1")
+      .get() as { id: string } | undefined;
+    if (firstRealUser) {
+      db.prepare("UPDATE users SET role = 'super_admin' WHERE id = ?").run(firstRealUser.id);
+    }
+  }
+
   const accountColumns = db
     .prepare("PRAGMA table_info(deriv_accounts)")
     .all() as Array<{ name: string }>;
@@ -576,12 +586,14 @@ export function newId(prefix = "") {
   return `${prefix}${crypto.randomUUID().replace(/-/g, "")}`;
 }
 
+export type UserRole = "super_admin" | "admin" | "user";
+
 export type UserRow = {
   id: string;
   email: string;
   name: string;
   password_hash: string | null;
-  role: "admin" | "user";
+  role: UserRole;
   status: "active" | "suspended";
   last_login_at: number | null;
   suspended_at: number | null;
@@ -777,13 +789,22 @@ export function createUser(input: {
   const id = newId("u_");
   const now = Date.now();
   const capital = input.capital ?? 1000;
-  db.prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)").run(
+  const firstRealAccount =
+    Boolean(input.passwordHash) &&
+    !db.prepare("SELECT 1 FROM users WHERE password_hash IS NOT NULL LIMIT 1").get();
+  db.prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
     id,
     input.email.toLowerCase(),
     input.name,
     input.passwordHash,
+    "user",
     now
   );
+  if (firstRealAccount) {
+    db.prepare(
+      "UPDATE users SET role = 'super_admin' WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'super_admin' AND id <> ?)"
+    ).run(id, id);
+  }
   db.prepare(
     "INSERT INTO profiles (user_id, capital, starting_balance, created_at) VALUES (?, ?, ?, ?)"
   ).run(id, capital, capital, now);

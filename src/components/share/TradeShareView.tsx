@@ -16,6 +16,7 @@ import { BotGlyph } from "@/components/ui/BotGlyph";
 import { LogoMark, Wordmark } from "@/components/ui/Logo";
 import { ShareCandles } from "./ShareCandles";
 import { ShareButtons } from "./ShareButtons";
+import { shareReference } from "@/lib/share-reference";
 import type { SharedTrade } from "@/lib/share-types";
 import { cn, money } from "@/lib/utils";
 
@@ -64,7 +65,7 @@ export function TradeShareView({ trade }: { trade: SharedTrade }) {
       maximumFractionDigits: decimals,
     });
   const duration = trade.durationSec < 60 ? `${trade.durationSec}s` : `${Math.round(trade.durationSec / 60)}m`;
-  const reference = `SOM-${trade.token.replace(/^tr_/, "").slice(0, 8).toUpperCase()}`;
+  const reference = trade.reference || shareReference(trade.token);
   const settledAt = new Date(trade.closedAt).toLocaleString("en-US", {
     month: "short",
     day: "numeric",
@@ -207,6 +208,23 @@ export function TradeShareView({ trade }: { trade: SharedTrade }) {
               <Legend label="P&L" value={money(trade.pnl, "USD", true)} color={win ? "#d7f36a" : "#ff7189"} />
               <Legend label="Closed" value={timeOf(trade.closedAt)} color="rgba(255,255,255,0.55)" />
             </div>
+
+            {trade.barcodeDataUrl ? (
+              <div className="relative mt-3 flex flex-col gap-2 rounded-2xl bg-white p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 px-1">
+                  <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-black/45">Scan to verify</p>
+                  <p className="mt-0.5 font-mono text-[11px] font-semibold tracking-[0.08em] text-black">{reference}</p>
+                  <p className="mt-0.5 text-[8px] text-black/45">Barcode encodes this trade reference.</p>
+                </div>
+                {/* Data URLs cannot use the Next image optimizer. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={trade.barcodeDataUrl}
+                  alt={`Barcode for trade ${reference}`}
+                  className="h-20 w-auto max-w-full self-start rounded-sm sm:self-auto"
+                />
+              </div>
+            ) : null}
           </motion.section>
 
           <div className="space-y-4">

@@ -61,7 +61,7 @@ export function isAdminEmail(email: string) {
 }
 
 export function isAdminUser(user: Pick<UserRow, "email" | "role">) {
-  return isAdminEmail(user.email) || user.role === "admin";
+  return isAdminEmail(user.email) || user.role === "admin" || user.role === "super_admin";
 }
 
 export async function currentAdmin() {

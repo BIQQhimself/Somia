@@ -25,6 +25,10 @@ npm run start
 
 A demo account is one tap away from the login screen. Local data lives in `.data/` (ignored by git). Delete that directory to reset all accounts, bots, and settings.
 
+### First account is the owner
+
+On a fresh deployment, the first account created with a password becomes the **super admin**. Demo sessions never claim ownership. Existing databases without an owner promote their earliest password account on startup. Sign up immediately after the site is live, then open `/admin` to review users, risk controls, audit logs and platform settings. The super admin cannot be suspended, demoted or password-reset by other admins.
+
 ## Deploy on Railway
 
 See [RAILWAY.md](./RAILWAY.md). The short version: use the included Dockerfile, run Node 24, mount a persistent volume at `/data`, set `SOMNIA_DB_PATH=/data/somnia.db`, and keep the service at one replica.
@@ -78,6 +82,7 @@ OAuth access tokens expire (currently 30 days). Deriv does not issue refresh tok
 - **Beginner onboarding** — four questions shown only before the first bot starts. Answers tune position sizing and Risk Guard.
 - **Risk Guard** — when a run enters drawdown it cuts position size to 70%, then 45%, then pauses the bot and explains why in a notification. It applies to both simulated and live runs.
 - **Live experience** — SSE tick feed, premium price charts, portfolio curve, activity history, in-app notifications, streaks, and trophy badges.
+- **Shareable results** — public trade replays with a polished options-style chart, a large profit figure, and a scannable Code 128 barcode on every card.
 - **PWA** — manifest, generated maskable icons, offline page, service worker caching, installable iPhone support, push notifications.
 
 ## Project map

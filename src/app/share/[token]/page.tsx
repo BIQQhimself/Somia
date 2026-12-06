@@ -20,7 +20,7 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const { token } = await params;
-  const trade = getSharedTrade(token);
+  const trade = await getSharedTrade(token);
   if (!trade) {
     return { title: "Shared result · Somnia", robots: { index: false, follow: false } };
   }
@@ -64,7 +64,7 @@ export async function generateMetadata({
 
 export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const trade = getSharedTrade(token);
+  const trade = await getSharedTrade(token);
   if (!trade) notFound();
   return <TradeShareView trade={trade} />;
 }
