@@ -54,3 +54,25 @@ export function decryptSecret(payload: string) {
 export function hashToken(token: string) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
+
+export function signShareToken(tradeId: string) {
+  const signature = crypto
+    .createHmac("sha256", encryptionKey())
+    .update(`trade-share:${tradeId}`)
+    .digest("base64url")
+    .slice(0, 24);
+  return `${tradeId}.${signature}`;
+}
+
+export function verifyShareToken(token: string) {
+  const separator = token.lastIndexOf(".");
+  if (separator <= 0 || separator === token.length - 1) return null;
+  const tradeId = token.slice(0, separator);
+  const provided = token.slice(separator + 1);
+  if (!tradeId.startsWith("tr_") || provided.length !== 24) return null;
+  const expected = signShareToken(tradeId).slice(tradeId.length + 1);
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return tradeId;
+}

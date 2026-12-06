@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Clock, Gauge, ShieldCheck, Target, Timer } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Clock, Gauge, Loader2, Share2, ShieldCheck, Target, Timer } from "lucide-react";
 import { Sheet } from "@/components/ui/Sheet";
 import { BotGlyph } from "@/components/ui/BotGlyph";
+import { useToast } from "@/components/ui/Toast";
 import { getBot } from "@/lib/bots";
 import type { TradeDTO } from "@/lib/types";
 import { cn, environmentLabel, money } from "@/lib/utils";
@@ -32,12 +34,58 @@ export function TradeDetailSheet({
   currency?: string;
   onClose: () => void;
 }) {
+  const toast = useToast();
+  const [sharing, setSharing] = useState(false);
   const bot = trade ? getBot(trade.botSlug) : undefined;
   const open = Boolean(trade && trade.outcome === null);
   const win = trade?.outcome === "win";
   const expected = trade?.expectedWinProb != null ? Math.round(trade.expectedWinProb * 1000) / 10 : null;
   const quality = trade?.signalQuality ?? 0;
   const potential = trade && trade.expectedPayout ? trade.stake * (trade.expectedPayout - 1) : 0;
+  const canShare = Boolean(trade?.closedAt && trade?.outcome && trade?.exitPrice != null);
+
+  async function shareTrade() {
+    if (!trade || !canShare) return;
+    setSharing(true);
+    try {
+      const response = await fetch(`/api/trades/${encodeURIComponent(trade.id)}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = (await response.json().catch(() => ({}))) as { url?: string; message?: string };
+      if (!response.ok || !data.url) {
+        throw new Error(data.message || "Could not create a share link.");
+      }
+
+      const text =
+        trade.outcome === "win"
+          ? `${trade.botName} turned ${money(trade.stake, currency)} into ${money(trade.pnl, currency, true)} on ${trade.marketLabel ?? trade.symbol}. See the candle replay on Somnia.`
+          : `${trade.botName} closed a ${trade.marketLabel ?? trade.symbol} trade. See the candle replay on Somnia.`;
+
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({ title: "Somnia trade result", text, url: data.url });
+          return;
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") return;
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(data.url);
+        toast.success("Share link copied", "Paste it into WhatsApp, X, or anywhere.");
+      } catch {
+        window.prompt("Copy this share link", data.url);
+      }
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "AbortError") {
+        toast.error("Could not share this trade", error instanceof Error ? error.message : undefined);
+      }
+    } finally {
+      setSharing(false);
+    }
+  }
 
   return (
     <Sheet
@@ -48,6 +96,17 @@ export function TradeDetailSheet({
       footer={
         trade ? (
           <div className="flex items-center gap-2.5">
+            {canShare ? (
+              <button
+                type="button"
+                onClick={shareTrade}
+                disabled={sharing}
+                className="btn btn-ghost h-11 flex-1 text-[12.5px]"
+              >
+                {sharing ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}
+                Share
+              </button>
+            ) : null}
             {bot ? (
               <Link
                 href={`/app/bots/${bot.slug}`}

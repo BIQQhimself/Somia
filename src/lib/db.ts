@@ -1205,6 +1205,10 @@ export function listRecentTrades(userId: string, limit = 40) {
     .all(userId, limit) as TradeRow[];
 }
 
+export function getTradeById(id: string) {
+  return getDb().prepare("SELECT * FROM trades WHERE id = ?").get(id) as TradeRow | undefined;
+}
+
 export function countTradesSince(
   userId: string,
   since: number,

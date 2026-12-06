@@ -1,0 +1,31 @@
+import type { BotDefinition } from "./bots";
+import type { ShareChart } from "./share-chart";
+
+export type SharedTrade = {
+  token: string;
+  sharePath: string;
+  bot: BotDefinition | null;
+  botName: string;
+  symbol: string;
+  marketLabel: string;
+  contractType: string | null;
+  contractLabel: string;
+  direction: string;
+  directionLabel: string;
+  stake: number;
+  entryPrice: number;
+  exitPrice: number;
+  pnl: number;
+  returnPct: number;
+  outcome: "win" | "loss";
+  signalQuality: number;
+  expectedPayout: number | null;
+  environment: "practice" | "demo" | "real" | "control";
+  broker: "simulated" | "deriv";
+  sourceLabel: string;
+  isReal: boolean;
+  openedAt: number;
+  closedAt: number;
+  durationSec: number;
+  chart: ShareChart;
+};

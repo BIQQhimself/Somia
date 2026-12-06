@@ -115,3 +115,11 @@ npm run build
 - Live Deriv management no longer sells winners early at +35% of stake; contracts run to expiry so a win pays the full 1.90×+ payout. Only a deeply losing contract (80% of stake) is cut.
 - Live Deriv adds a 20s+ post-trade cooldown, a 4% daily profit lock, a 5% daily-loss pause until tomorrow, and a 10% weekly-loss pause. These hard pauses apply only to Deriv execution; practice keeps size reductions.
 - The roster, dashboard, bot detail, configure flow and risk notifications surface the 78.7% floor. Do not describe it as a guarantee for live Deriv execution.
+
+## Public trade sharing
+
+- `/share/[token]` is public and unauthenticated. `src/lib/share.ts` verifies an HMAC token from `src/lib/crypto.ts` (`signShareToken` / `verifyShareToken`) and loads only settled trades. Never add user ids, account ids, contract ids, or tokens to `SharedTrade`.
+- `POST /api/trades/[id]/share` requires the owning user and `isSameOrigin`, then returns the canonical share URL. Share links are deterministic, so the same trade always gets the same URL.
+- `src/lib/share-chart.ts` builds a deterministic candle replay from the trade's entry and exit. It is not broker tick history, so the public page labels it as reconstructed and shows the demo/simulated/real source.
+- `src/app/share/[token]/opengraph-image.tsx` renders the 1200×630 social preview with the same trade data. `generateMetadata` derives the canonical URL and OG image URL from the request host so WhatsApp previews work behind tunnels and in production.
+- `src/components/share/*` owns the public page, chart, and share buttons. `TradeDetailSheet` exposes the share action only after a trade settles.
