@@ -78,11 +78,13 @@ export function LiveCardDeck({ data }: { data: DashboardData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <LocalToggle enabled={local.enabled} onToggle={local.toggleEnabled} />
           <CurrencyPicker
             value={local.currency}
             options={local.options}
             onChange={local.setCurrency}
             source={local.source}
+            enabled={local.enabled}
           />
           <div className="flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.025] p-1">
             <button
@@ -193,29 +195,75 @@ export function LiveCardDeck({ data }: { data: DashboardData }) {
 
 type LocalCurrencyState = ReturnType<typeof useLocalCurrency>;
 
+function LocalToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label="Show local currency equivalent"
+      onClick={onToggle}
+      className={cn(
+        "inline-flex h-9 items-center gap-2 rounded-full border px-3 font-mono text-[8.5px] uppercase tracking-[0.12em] transition-colors",
+        enabled
+          ? "border-mint/25 bg-mint/[0.06] text-white/80"
+          : "border-white/[0.08] bg-white/[0.025] text-faint hover:text-muted"
+      )}
+    >
+      <span
+        className={cn(
+          "relative h-4 w-7 rounded-full transition-colors",
+          enabled ? "bg-mint/30" : "bg-white/10"
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 size-3 rounded-full transition-all duration-200",
+            enabled ? "left-3.5 bg-mint" : "left-0.5 bg-white/50"
+          )}
+        />
+      </span>
+      Local
+    </button>
+  );
+}
+
 function CurrencyPicker({
   value,
   options,
   onChange,
   source,
+  enabled,
 }: {
   value: string;
   options: readonly string[];
   onChange: (value: string) => void;
   source: LocalCurrencyState["source"];
+  enabled: boolean;
 }) {
   return (
     <label
-      className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] pl-2.5 pr-7 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted"
-      title={source === "live" ? "Live FX rates" : source === "cache" ? "Cached FX rates" : "Fallback FX rates"}
+      className={cn(
+        "relative inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] pl-2.5 pr-7 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted transition-opacity",
+        enabled ? "opacity-100" : "opacity-40"
+      )}
+      title={
+        enabled
+          ? source === "live"
+            ? "Live FX rates"
+            : source === "cache"
+              ? "Cached FX rates"
+              : "Fallback FX rates"
+          : "Turn on Local to change currency"
+      }
     >
       <Globe2 size={11} className="text-mint/80" />
-      <span className="text-faint">Local</span>
       <select
         aria-label="Display currency"
         value={value}
+        disabled={!enabled}
         onChange={(event) => onChange(event.target.value)}
-        className="appearance-none bg-transparent pr-0.5 text-white outline-none"
+        className="appearance-none bg-transparent pr-0.5 text-white outline-none disabled:cursor-not-allowed"
       >
         {options.map((code) => (
           <option key={code} value={code} className="bg-[#0c0e16] text-white">
@@ -324,7 +372,7 @@ function PortfolioCard({
           currency={currency}
           className="num block text-[48px] font-semibold leading-[0.9] tracking-[-0.065em] text-white sm:text-[66px]"
         />
-        {localBalance !== null ? (
+        {local.enabled && localBalance !== null ? (
           <LocalEquivalent value={localBalance} currency={local.currency} />
         ) : null}
       </div>
@@ -438,7 +486,7 @@ function RunLiveCard({
             positive ? "text-white" : "text-rose"
           )}
         />
-        {localPnl !== null ? (
+        {local.enabled && localPnl !== null ? (
           <LocalEquivalent value={localPnl} currency={local.currency} signed tone={positive ? "mint" : "rose"} />
         ) : null}
       </div>
@@ -518,12 +566,15 @@ function LocalEquivalent({
   tone?: "mint" | "rose";
 }) {
   return (
-    <p className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-      <span className="text-faint/80">≈</span>
+    <p
+      data-local-equivalent
+      className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-[8.5px] uppercase tracking-[0.12em] text-faint/70"
+    >
+      <span className="text-faint/60">≈</span>
       <span
         className={cn(
-          "text-[16px] font-medium tracking-[-0.03em]",
-          tone === "rose" ? "text-rose" : tone === "mint" ? "text-mint" : "text-white/90"
+          "text-[14px] font-medium tracking-[-0.02em]",
+          tone === "rose" ? "text-rose/65" : tone === "mint" ? "text-mint/65" : "text-white/50"
         )}
       >
         {localMoney(value, currency, signed)}

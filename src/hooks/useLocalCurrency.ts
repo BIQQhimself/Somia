@@ -10,6 +10,7 @@ import {
 } from "@/lib/fx";
 
 const CURRENCY_KEY = "somnia.display-currency";
+const ENABLED_KEY = "somnia.local-currency-enabled";
 const FX_CACHE_KEY = "somnia.fx.usd";
 const CACHE_MS = 1000 * 60 * 60 * 6;
 
@@ -17,6 +18,7 @@ type FxSource = FxSnapshot["source"] | "cache";
 
 export function useLocalCurrency() {
   const [currency, setCurrencyState] = useState("USD");
+  const [enabled, setEnabledState] = useState(true);
   const [rates, setRates] = useState<Record<string, number>>(FALLBACK_RATES);
   const [source, setSource] = useState<FxSource>("fallback");
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
@@ -34,6 +36,7 @@ export function useLocalCurrency() {
             Intl.DateTimeFormat().resolvedOptions().timeZone
           );
     setCurrencyState(detected);
+    setEnabledState(window.localStorage.getItem(ENABLED_KEY) !== "false");
 
     try {
       const raw = window.localStorage.getItem(FX_CACHE_KEY);
@@ -89,6 +92,27 @@ export function useLocalCurrency() {
     }
   }, []);
 
+  const setEnabled = useCallback((next: boolean) => {
+    setEnabledState(next);
+    try {
+      window.localStorage.setItem(ENABLED_KEY, String(next));
+    } catch {
+      /* ignore quota */
+    }
+  }, []);
+
+  const toggleEnabled = useCallback(() => {
+    setEnabledState((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem(ENABLED_KEY, String(next));
+      } catch {
+        /* ignore quota */
+      }
+      return next;
+    });
+  }, []);
+
   const convert = useCallback(
     (amount: number, from: string) => {
       const value = convertCurrency(amount, from, currency, rates);
@@ -100,6 +124,9 @@ export function useLocalCurrency() {
   return {
     currency,
     setCurrency,
+    enabled,
+    setEnabled,
+    toggleEnabled,
     convert,
     rates,
     source,

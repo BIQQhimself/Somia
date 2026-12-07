@@ -82,7 +82,7 @@ OAuth access tokens expire (currently 30 days). Deriv does not issue refresh tok
 - **Beginner onboarding** — four questions shown only before the first bot starts. Answers tune position sizing and Risk Guard.
 - **Risk Guard** — when a run enters drawdown it cuts position size to 70%, then 45%, then pauses the bot and explains why in a notification. It applies to both simulated and live runs.
 - **Live experience** — SSE tick feed, premium price charts, a swipeable 3D card deck with the portfolio and every running bot, activity history, in-app notifications, streaks, and trophy badges.
-- **Local money** — balances and bot P&L show an approximate equivalent in the user's detected currency, with a manual picker, live rates, a six-hour cache, and safe fallbacks.
+- **Local money** — balances and bot P&L show a dim, secondary equivalent in the user's detected currency, with a persisted on/off switch, manual picker, live rates, a six-hour cache, and safe fallbacks.
 - **Shareable results** — public trade replays with a polished options-style chart, a large profit figure, and a scannable Code 128 barcode on every card. The barcode opens a short `/s/<code>` link that resolves to the signed share page.
 - **PWA** — manifest, generated maskable icons, offline page, service worker caching, installable iPhone support, push notifications.
 
