@@ -28,7 +28,7 @@ export default function DashboardPage() {
   const [selectedTrade, setSelectedTrade] = useState<TradeDTO | null>(null);
   if (!data) return null;
 
-  const { stats, profile, runs } = data;
+  const { profile, runs } = data;
   const activeRuns = runs.filter((run) => run.status === "running");
   const idleBots = BOTS.filter((bot) => !activeRuns.some((run) => run.botSlug === bot.slug));
   const firstName = data.user.name.split(" ")[0];
@@ -38,8 +38,8 @@ export default function DashboardPage() {
   const currency = scopedDeriv?.currency ?? "USD";
 
   return (
-    <div className="space-y-10 lg:space-y-12">
-      <header className="flex flex-col gap-5 border-b border-white/[0.07] pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-8 lg:space-y-10">
+      <header className="flex flex-col gap-4 border-b border-white/[0.07] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="kicker mb-3 flex flex-wrap items-center gap-2">
             <span className="live-dot !size-1.5" />
@@ -47,11 +47,11 @@ export default function DashboardPage() {
             <span className="text-white/20">/</span>
             {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
           </p>
-          <h1 className="display text-[34px] leading-[0.98] text-white sm:text-[48px]" suppressHydrationWarning>
+          <h1 className="display text-[30px] leading-[0.98] text-white sm:text-[44px]" suppressHydrationWarning>
             {greeting()},{" "}
             <span className="serif-accent pr-1 text-[1.08em] text-mint-soft">{firstName}</span>
           </h1>
-          <p className="mt-3 max-w-lg text-[13px] leading-relaxed text-muted">
+          <p className="mt-2 max-w-lg text-[12.5px] leading-relaxed text-muted">
             {activeRuns.length ? "Bots are handling the night." : "Wake a bot and let the night work."}
           </p>
         </div>
@@ -71,12 +71,6 @@ export default function DashboardPage() {
       </header>
 
       <LiveCardDeck data={data} />
-
-      <section className="ledger-strip overflow-hidden rounded-[24px] border border-white/[0.08] bg-white/[0.02]">
-        <HeroStat label="Today" value={money(stats.todayPnl, currency, true)} tone={stats.todayPnl >= 0 ? "mint" : "rose"} />
-        <HeroStat label="Active bots" value={`${stats.activeCount}`} suffix="/ 5" />
-        <HeroStat label="Win rate / 7d" value={`${stats.winRate.toFixed(1)}`} suffix="%" />
-      </section>
 
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_350px] xl:gap-12">
         <div className="space-y-11">
@@ -165,35 +159,6 @@ export default function DashboardPage() {
       </p>
 
       <TradeDetailSheet trade={selectedTrade} currency={currency} onClose={() => setSelectedTrade(null)} />
-    </div>
-  );
-}
-
-function HeroStat({
-  label,
-  value,
-  suffix,
-  tone,
-}: {
-  label: string;
-  value: string;
-  suffix?: string;
-  tone?: "mint" | "rose";
-}) {
-  return (
-    <div className="px-5 py-4 first:pl-6 last:pr-6 sm:px-7 sm:first:pl-9 sm:last:pr-9">
-      <p className="kicker">{label}</p>
-      <p className="mt-1.5 flex items-baseline gap-1.5">
-        <span
-          className={cn(
-            "num text-[16px] font-medium",
-            tone === "rose" ? "text-rose" : tone === "mint" ? "text-mint" : "text-white"
-          )}
-        >
-          {value}
-        </span>
-        {suffix ? <span className="font-mono text-[9px] text-faint">{suffix}</span> : null}
-      </p>
     </div>
   );
 }

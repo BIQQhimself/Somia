@@ -18,7 +18,7 @@ import { useLocalCurrency } from "@/hooks/useLocalCurrency";
 import { useCountdown } from "@/hooks/useCountdown";
 import { AnimatedMoney } from "@/components/ui/AnimatedMoney";
 import { BotGlyph } from "@/components/ui/BotGlyph";
-import { FloorPill, GuardPill, LivePill } from "@/components/ui/Pills";
+import { GuardPill } from "@/components/ui/Pills";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
 import { LogoMark } from "@/components/ui/Logo";
 import { Sparkline } from "@/components/ui/Sparkline";
@@ -109,9 +109,9 @@ export function LiveCardDeck({ data }: { data: DashboardData }) {
         </div>
       </div>
 
-      <div className="relative -mx-1 px-1 pb-3" style={{ perspective: 1600 }}>
+      <div className="relative -mx-1 px-1 pb-3" style={{ perspective: 1500 }}>
         <motion.div
-          className="relative mx-auto h-[436px] w-full max-w-[760px] touch-pan-y select-none sm:h-[458px]"
+          className="relative mx-auto h-[310px] w-full max-w-[600px] touch-pan-y select-none sm:h-[330px]"
           style={{
             x: dragX,
             rotateY,
@@ -142,12 +142,12 @@ export function LiveCardDeck({ data }: { data: DashboardData }) {
                 className="absolute inset-0"
                 initial={false}
                 animate={{
-                  x: offset * 64,
-                  z: -distance * 82,
-                  rotateY: offset * -11,
-                  scale: 1 - distance * 0.035,
-                  opacity: visible ? Math.max(0, 1 - distance * 0.24) : 0,
-                  filter: offset === 0 ? "blur(0px)" : "blur(1.1px)",
+                  x: offset * 20,
+                  z: -distance * 72,
+                  rotateY: offset * -10,
+                  scale: 1 - distance * 0.032,
+                  opacity: visible ? Math.max(0, 1 - distance * 0.3) : 0,
+                  filter: offset === 0 ? "blur(0px)" : "blur(1.6px)",
                 }}
                 transition={{ type: "spring", stiffness: 250, damping: 29, mass: 0.85 }}
                 style={{
@@ -294,8 +294,8 @@ function CardShell({
   return (
     <div
       className={cn(
-        "relative h-full overflow-hidden rounded-[30px] border border-white/[0.11] bg-[#090b12]",
-        "shadow-[0_54px_110px_-38px_rgba(0,0,0,0.96),inset_0_1px_0_rgba(255,255,255,0.12)]",
+        "relative h-full overflow-hidden rounded-[26px] border border-white/[0.11] bg-[#080a10]",
+        "shadow-[0_36px_80px_-30px_rgba(0,0,0,0.98),inset_0_1px_0_rgba(255,255,255,0.11)]",
         className
       )}
       style={{ transformStyle: "preserve-3d" }}
@@ -303,32 +303,36 @@ function CardShell({
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(120% 95% at 84% -12%, ${accent}2e, transparent 56%), radial-gradient(100% 80% at -8% 112%, rgba(184,168,255,0.14), transparent 62%), linear-gradient(160deg, rgba(255,255,255,0.05), rgba(0,0,0,0.24))`,
+          background: `radial-gradient(100% 90% at 88% -18%, ${accent}2b, transparent 54%), radial-gradient(90% 80% at -12% 112%, rgba(184,168,255,0.12), transparent 60%), linear-gradient(155deg, rgba(255,255,255,0.045), rgba(0,0,0,0.22))`,
         }}
       />
       <div
-        className="absolute inset-0 opacity-[0.16]"
+        className="absolute inset-0 opacity-[0.1]"
         style={{
           backgroundImage:
             "linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px)",
-          backgroundSize: "54px 54px",
-          maskImage: "radial-gradient(ellipse 88% 70% at 72% 0%, #000 0%, transparent 72%)",
-          WebkitMaskImage: "radial-gradient(ellipse 88% 70% at 72% 0%, #000 0%, transparent 72%)",
+          backgroundSize: "46px 46px",
+          maskImage: "radial-gradient(ellipse 88% 78% at 72% 0%, #000 0%, transparent 72%)",
+          WebkitMaskImage: "radial-gradient(ellipse 88% 78% at 72% 0%, #000 0%, transparent 72%)",
         }}
       />
       <div
         className="absolute -right-16 -top-20 size-60 rounded-full blur-[76px]"
-        style={{ background: accent, opacity: 0.14 }}
+        style={{ background: accent, opacity: 0.11 }}
+      />
+      <div
+        className="absolute inset-y-7 left-0 w-px"
+        style={{ background: `linear-gradient(transparent, ${accent}70, transparent)` }}
       />
       <div
         className="absolute inset-x-10 top-0 h-px"
-        style={{ background: `linear-gradient(90deg, transparent, ${accent}d9, transparent)` }}
+        style={{ background: `linear-gradient(90deg, transparent, ${accent}c9, transparent)` }}
       />
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.13),transparent_24%,transparent_72%,rgba(255,255,255,0.025))] opacity-70" />
-      <div className="relative flex h-full flex-col p-5 sm:p-7" style={{ transform: "translateZ(34px)" }}>
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.1),transparent_24%,transparent_72%,rgba(255,255,255,0.02))] opacity-70" />
+      <div className="relative flex h-full flex-col p-5 sm:p-6" style={{ transform: "translateZ(26px)" }}>
         {children}
       </div>
-      <div className="pointer-events-none absolute inset-0 rounded-[30px] ring-1 ring-inset ring-white/[0.04]" />
+      <div className="pointer-events-none absolute inset-0 rounded-[26px] ring-1 ring-inset ring-white/[0.04]" />
     </div>
   );
 }
@@ -349,75 +353,73 @@ function PortfolioCard({
   const localBalance = local.convert(data.stats.balance, currency);
   const roi = data.stats.startingBalance ? (data.stats.totalPnl / data.stats.startingBalance) * 100 : 0;
 
+  const positive = data.stats.todayPnl >= 0;
+
   return (
     <CardShell accent="#d7f36a">
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <p className="kicker flex items-center gap-2">
             <span className="live-dot !size-1.5" />
             {isDeriv ? `Deriv ${activeDeriv?.accountType ?? "demo"} portfolio` : "Practice portfolio"}
           </p>
-          <p className="mt-2 font-mono text-[8.5px] uppercase tracking-[0.14em] text-faint">
-            {currency} · {activeRuns.length} of 5 slots live
+          <p className="mt-1.5 truncate font-mono text-[8px] uppercase tracking-[0.14em] text-faint">
+            {currency} · {activeRuns.length}/5 live · {data.stats.todayTrades} trades
           </p>
         </div>
-        <span className="grid size-9 place-items-center rounded-2xl border border-white/[0.08] bg-white/[0.035]">
-          <LogoMark size={24} />
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-1 font-mono text-[8.5px] font-medium",
+              positive ? "border-mint/20 bg-mint/[0.08] text-mint" : "border-rose/20 bg-rose/[0.08] text-rose"
+            )}
+          >
+            {positive ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
+            {money(data.stats.todayPnl, currency, true)}
+          </span>
+          <span className="grid size-8 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.035]">
+            <LogoMark size={21} />
+          </span>
+        </div>
       </div>
 
-      <div className="mt-5">
+      <div className="mt-4">
+        <p className="kicker">Balance</p>
         <AnimatedMoney
           value={data.stats.balance}
           currency={currency}
-          className="num block text-[48px] font-semibold leading-[0.9] tracking-[-0.065em] text-white sm:text-[66px]"
+          className="num mt-1 block text-[44px] font-semibold leading-[0.88] tracking-[-0.07em] text-white sm:text-[56px]"
         />
         {local.enabled && localBalance !== null ? (
           <LocalEquivalent value={localBalance} currency={local.currency} />
         ) : null}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[9px] font-medium",
-            data.stats.todayPnl >= 0
-              ? "border-mint/20 bg-mint/[0.08] text-mint"
-              : "border-rose/20 bg-rose/[0.08] text-rose"
-          )}
-        >
-          {data.stats.todayPnl >= 0 ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
-          {money(data.stats.todayPnl, currency, true)} today
-        </span>
-        <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[9px] text-faint">
-          all-time {money(data.stats.totalPnl, currency, true)} · {roi >= 0 ? "+" : ""}
-          {roi.toFixed(1)}%
-        </span>
-      </div>
-
-      <div className="relative mt-3 min-h-[78px] flex-1">
-        <PortfolioChart data={chartValues} height={96} showLabels={false} className="h-full" />
+      <div className="relative mt-2 min-h-[58px] flex-1">
+        <PortfolioChart data={chartValues} height={84} showLabels={false} className="h-full" />
         {data.equity.length < 2 ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="rounded-full border border-white/10 bg-[#0c0e16]/80 px-3 py-1.5 text-[10px] text-muted backdrop-blur">
+            <span className="rounded-full border border-white/10 bg-[#0c0e16]/80 px-3 py-1 text-[9px] text-muted backdrop-blur">
               Your curve starts with your first bot
             </span>
           </div>
         ) : null}
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/[0.08] pt-3">
-        <Metric label="Active" value={`${activeRuns.length}/5`} />
-        <Metric label="Win rate" value={`${data.stats.winRate.toFixed(0)}%`} tone="mint" />
-        <Metric label="Trades" value={`${data.stats.todayTrades}`} />
-      </div>
-
-      <div className="mt-4 flex items-center gap-2">
-        <Link href="/app/bots" className="btn btn-primary h-10 flex-1 px-4 text-[11.5px]">
-          <Sparkles size={14} /> Wake a bot
-        </Link>
-        <Link href="/app/activity" className="btn btn-ghost h-10 px-4 text-[11.5px]">
-          Night log <ArrowRight size={13} />
+      <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-2.5">
+        <span className="truncate font-mono text-[8px] uppercase tracking-[0.12em] text-faint">
+          <span className="text-mint/80">{data.stats.winRate.toFixed(0)}% win</span>
+          <span className="mx-1.5 text-white/15">/</span>
+          <span className={roi >= 0 ? "text-mint/80" : "text-rose/80"}>
+            {roi >= 0 ? "+" : ""}
+            {roi.toFixed(1)}% all-time
+          </span>
+        </span>
+        <Link
+          href="/app/activity"
+          className="flex shrink-0 items-center gap-1 font-mono text-[8px] uppercase tracking-[0.12em] text-muted transition-colors hover:text-white"
+        >
+          Night log <ArrowRight size={11} />
         </Link>
       </div>
     </CardShell>
@@ -448,41 +450,41 @@ function RunLiveCard({
 
   return (
     <CardShell accent={bot.accent}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <BotGlyph bot={bot} size={58} emotion={emotion} active={running} />
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <BotGlyph bot={bot} size={44} emotion={emotion} active={running} />
           <div className="min-w-0">
-            <p className="kicker flex items-center gap-2">
-              <span className="live-dot !size-1.5" /> Live bot
+            <p className="kicker flex items-center gap-1.5">
+              <span className="live-dot !size-1.5" /> {running ? "Live bot" : "Paused bot"}
               <span className="text-faint/70">
                 · {run.executionMode === "deriv" ? `Deriv ${run.derivAccountType ?? "demo"}` : "Practice"}
               </span>
             </p>
-            <h3 className="display mt-1 truncate text-[27px] font-semibold leading-none tracking-[-0.045em] text-white">
+            <h3 className="display mt-1 truncate text-[23px] font-semibold leading-none tracking-[-0.045em] text-white">
               {bot.name}
             </h3>
-            <p className="mt-1.5 truncate font-mono text-[8.5px] uppercase tracking-[0.1em] text-faint">
-              {run.marketLabel || bot.symbolLabel} / {run.minPayout.toFixed(2)}× floor
+            <p className="mt-1 truncate font-mono text-[8px] uppercase tracking-[0.1em] text-faint">
+              {run.marketLabel || bot.symbolLabel} · {run.minPayout.toFixed(2)}× floor
             </p>
           </div>
         </div>
         <Link
           href={`/app/bots/${bot.slug}`}
           aria-label={`Open ${bot.name}`}
-          className="grid size-9 shrink-0 place-items-center rounded-full border border-white/[0.09] bg-white/[0.035] text-muted transition-colors hover:border-white/20 hover:text-white"
+          className="grid size-8 shrink-0 place-items-center rounded-full border border-white/[0.09] bg-white/[0.035] text-muted transition-colors hover:border-white/20 hover:text-white"
         >
-          <ArrowUpRight size={15} />
+          <ArrowUpRight size={14} />
         </Link>
       </div>
 
-      <div className="mt-5">
+      <div className="mt-4">
         <p className="kicker">Session P&amp;L</p>
         <AnimatedMoney
           value={run.pnl}
           currency={currency}
           signed
           className={cn(
-            "num mt-1 block text-[46px] font-semibold leading-[0.9] tracking-[-0.065em] sm:text-[56px]",
+            "num mt-1 block text-[42px] font-semibold leading-[0.88] tracking-[-0.07em] sm:text-[52px]",
             positive ? "text-white" : "text-rose"
           )}
         />
@@ -491,16 +493,10 @@ function RunLiveCard({
         ) : null}
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        <Metric label="Win rate" value={`${run.winRate.toFixed(0)}%`} tone={positive ? "mint" : "rose"} />
-        <Metric label="Trades" value={`${run.trades}`} />
-        <Metric label="Stake" value={money(run.stake, currency)} />
-      </div>
-
-      <div className="relative mt-3 min-h-[64px] flex-1">
+      <div className="relative mt-2 min-h-[54px] flex-1">
         <Sparkline
           data={equity}
-          height={76}
+          height={70}
           color={positive ? bot.accent : "#ff7189"}
           strokeWidth={2}
           showDot
@@ -508,16 +504,24 @@ function RunLiveCard({
         />
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <LivePill running={running} />
-          <GuardPill level={run.riskLevel} paused={run.guard.paused} label={run.guard.label} />
-          <FloorPill pct={bot.winRateFloor} />
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-mono text-[7.5px] uppercase tracking-[0.08em] text-faint">
+          <span className={positive ? "text-mint/90" : "text-rose/90"}>{run.winRate.toFixed(0)}% win</span>
+          <span className="text-white/15">/</span>
+          <span>{run.trades} trades</span>
         </div>
-        <span className="flex shrink-0 items-center gap-1 font-mono text-[8px] uppercase tracking-[0.08em] text-faint">
-          <Clock3 size={10} />
-          {running ? (run.openTrade ? `${closesIn}s left` : `${nextIn}s next`) : "Paused"}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+          <GuardPill
+            level={run.riskLevel}
+            paused={run.guard.paused}
+            label={run.guard.label}
+            className="!px-2 !py-0.5 !text-[7px]"
+          />
+          <span className="flex items-center gap-1 font-mono text-[7.5px] uppercase tracking-[0.08em] text-faint">
+            <Clock3 size={10} />
+            {running ? (run.openTrade ? (closesIn > 0 ? `${closesIn}s left` : "Closing") : `${nextIn}s next`) : "Paused"}
+          </span>
+        </div>
       </div>
     </CardShell>
   );
@@ -533,22 +537,22 @@ function EmptyLiveCard() {
             if (!bot) return null;
             return (
               <span key={slug} style={{ zIndex: 3 - index }} className="relative">
-                <BotGlyph bot={bot} size={52} className="ring-4 ring-[#090b12]" dim={index > 0} />
+                <BotGlyph bot={bot} size={44} className="ring-4 ring-[#080a10]" dim={index > 0} />
               </span>
             );
           })}
         </div>
-        <p className="kicker mt-6">Your night shift is waiting</p>
-        <h3 className="display mt-2 max-w-xs text-[31px] font-semibold leading-[0.98] tracking-[-0.045em] text-white">
+        <p className="kicker mt-4">Your night shift is waiting</p>
+        <h3 className="display mt-2 max-w-[260px] text-[26px] font-semibold leading-[0.98] tracking-[-0.045em] text-white">
           Put money to work while you sleep.
         </h3>
-        <p className="mt-3 max-w-[280px] text-[12px] leading-relaxed text-muted">
+        <p className="mt-2 max-w-[280px] text-[11.5px] leading-relaxed text-muted">
           Five ready-made bots. Automatic risk cuts. Start in demo, connect Deriv when you are ready.
         </p>
-        <Link href="/app/bots/aurora/configure" className="btn btn-primary mt-5 h-11 px-5 text-[12px]">
+        <Link href="/app/bots/aurora/configure" className="btn btn-primary mt-4 h-10 px-5 text-[11.5px]">
           <Sparkles size={14} /> Start Aurora
         </Link>
-        <p className="mt-3 font-mono text-[8px] uppercase tracking-[0.14em] text-faint">No card required · demo first</p>
+        <p className="mt-2 font-mono text-[7.5px] uppercase tracking-[0.14em] text-faint">No card required · demo first</p>
       </div>
     </CardShell>
   );
@@ -580,24 +584,5 @@ function LocalEquivalent({
         {localMoney(value, currency, signed)}
       </span>
     </p>
-  );
-}
-
-function Metric({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: "mint" | "rose";
-}) {
-  return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-2.5 py-2">
-      <p className="font-mono text-[7.5px] uppercase tracking-[0.12em] text-faint">{label}</p>
-      <p className={cn("num mt-1 text-[13px] font-medium", tone === "mint" ? "text-mint" : tone === "rose" ? "text-rose" : "text-white")}>
-        {value}
-      </p>
-    </div>
   );
 }
