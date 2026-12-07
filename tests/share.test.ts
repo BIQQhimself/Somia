@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { signShareToken, verifyShareToken } from "../src/lib/crypto";
 import { buildShareChart } from "../src/lib/share-chart";
-import { shareReference } from "../src/lib/share-reference";
+import { shareCodeFromReference, shareReference, shortSharePath } from "../src/lib/share-reference";
 
 test("share tokens round-trip and reject tampering", () => {
   const token = signShareToken("tr_test_share_1");
@@ -16,6 +16,8 @@ test("share references are short, stable and barcode-friendly", () => {
   const token = signShareToken("tr_test_share_ref");
   assert.equal(shareReference(token), shareReference(token));
   assert.match(shareReference(token), /^SOM-[A-Z0-9]{8}$/);
+  assert.equal(shareCodeFromReference(shareReference(token)), shareReference(token).slice(4));
+  assert.match(shortSharePath(shareReference(token)), /^\/s\/[A-Z0-9]{8}$/);
 });
 
 test("share chart anchors the entry and exit candles", () => {

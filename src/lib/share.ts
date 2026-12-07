@@ -5,7 +5,7 @@ import { signShareToken, verifyShareToken } from "./crypto";
 import { findMarket } from "./engine-v2/markets";
 import { barcodePngDataUrl } from "./share-barcode";
 import { buildShareChart } from "./share-chart";
-import { shareReference } from "./share-reference";
+import { shareReference, shortSharePath } from "./share-reference";
 import type { SharedTrade } from "./share-types";
 
 export type { SharedTrade };
@@ -38,7 +38,10 @@ export function sharePathFor(tradeId: string) {
   return `/share/${signShareToken(tradeId)}`;
 }
 
-export async function getSharedTrade(token: string): Promise<SharedTrade | null> {
+export async function getSharedTrade(
+  token: string,
+  origin = process.env.SOMNIA_PUBLIC_ORIGIN?.replace(/\/$/, "") || "https://somnia.app"
+): Promise<SharedTrade | null> {
   if (!getPlatformSettings().shareEnabled) return null;
   const tradeId = verifyShareToken(token);
   if (!tradeId) return null;
@@ -47,7 +50,9 @@ export async function getSharedTrade(token: string): Promise<SharedTrade | null>
   if (!trade || !trade.closed_at || !trade.outcome || !trade.exit_price) return null;
 
   const reference = shareReference(token);
-  const barcodeDataUrl = await barcodePngDataUrl(reference).catch(() => "");
+  const shortPath = shortSharePath(reference);
+  const shortUrl = `${origin.replace(/\/$/, "")}${shortPath}`;
+  const barcodeDataUrl = await barcodePngDataUrl(shortUrl).catch(() => "");
   const run = getRun(trade.run_id);
   const bot = getBot(run?.bot_slug ?? "") ?? null;
   const market = findMarket(trade.symbol);
@@ -64,6 +69,8 @@ export async function getSharedTrade(token: string): Promise<SharedTrade | null>
   return {
     token,
     sharePath: sharePathFor(trade.id),
+    shortPath,
+    shortUrl,
     reference,
     barcodeDataUrl,
     bot,

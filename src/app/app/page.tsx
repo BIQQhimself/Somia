@@ -4,27 +4,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
-  ArrowDownRight,
-  ArrowRight,
   ArrowUpRight,
   ChevronRight,
   Flame,
   Lock,
-  Moon,
   Plus,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { useAppData } from "@/components/app/AppDataProvider";
-import { AnimatedMoney } from "@/components/ui/AnimatedMoney";
+import { LiveCardDeck } from "@/components/dashboard/LiveCardDeck";
 import { BotGlyph } from "@/components/ui/BotGlyph";
-import { PortfolioChart } from "@/components/charts/PortfolioChart";
-import { BotRunCard } from "@/components/bots/BotRunCard";
 import { TradeDetailSheet } from "@/components/trades/TradeDetailSheet";
-import { FloorPill, SourceBadge } from "@/components/ui/Pills";
+import { SourceBadge } from "@/components/ui/Pills";
 import { BADGES } from "@/lib/gamification";
 import { BadgeIcon } from "@/components/ui/BadgeIcon";
-import { BOTS, getBot, type BotDefinition } from "@/lib/bots";
+import { BOTS, type BotDefinition } from "@/lib/bots";
 import type { DashboardData, TradeDTO } from "@/lib/types";
 import { cn, environmentLabel, greeting, money, timeAgo } from "@/lib/utils";
 
@@ -34,13 +28,10 @@ export default function DashboardPage() {
   const [selectedTrade, setSelectedTrade] = useState<TradeDTO | null>(null);
   if (!data) return null;
 
-  const { stats, profile, runs, equity } = data;
+  const { stats, profile, runs } = data;
   const activeRuns = runs.filter((run) => run.status === "running");
   const idleBots = BOTS.filter((bot) => !activeRuns.some((run) => run.botSlug === bot.slug));
   const firstName = data.user.name.split(" ")[0];
-  const hasCurve = equity.length > 1;
-  const chartValues = hasCurve ? equity.map((point) => point.v) : [stats.balance, stats.balance];
-  const roi = stats.startingBalance ? (stats.totalPnl / stats.startingBalance) * 100 : 0;
   const activeDeriv = data.deriv.accounts.find((item) => item.accountId === data.deriv.activeAccountId);
   const isDeriv = data.dataSource === "deriv";
   const scopedDeriv = isDeriv ? activeDeriv : undefined;
@@ -79,122 +70,16 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <section className="stage">
-        <div className="pointer-events-none absolute -right-32 -top-48 size-[520px] rounded-full bg-mint/[0.08] blur-[100px]" />
-        <div className="pointer-events-none absolute -bottom-52 left-1/3 size-[420px] rounded-full bg-violet/[0.08] blur-[110px]" />
-        <div className="relative grid lg:grid-cols-[1.04fr_0.96fr]">
-          <div className="p-6 sm:p-9">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="kicker">{scopedDeriv ? `Deriv ${scopedDeriv.accountType} balance` : "Practice balance"}</span>
-              <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.12em] text-faint">
-                {currency}
-              </span>
-            </div>
-            <div className="mt-4">
-              <AnimatedMoney
-                value={stats.balance}
-                className="num block text-[48px] font-medium leading-[0.92] tracking-[-0.06em] text-white sm:text-[72px]"
-              />
-            </div>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-medium",
-                  stats.todayPnl >= 0
-                    ? "border-mint/20 bg-mint/[0.08] text-mint"
-                    : "border-rose/20 bg-rose/[0.08] text-rose"
-                )}
-              >
-                {stats.todayPnl >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-                {money(stats.todayPnl, currency, true)} today
-              </span>
-              <span className="text-[11px] text-faint">
-                all-time {money(stats.totalPnl, currency, true)} / {roi >= 0 ? "+" : ""}
-                {roi.toFixed(1)}%
-              </span>
-              <FloorPill pct={78.7} label="78.7% win floor" />
-            </div>
-            <p className="mt-3 flex items-center gap-1.5 text-[10.5px] text-mint/70 sm:hidden">
-              <Moon size={10} /> {money(stats.todayPnl, currency, true)} earned overnight
-            </p>
+      <LiveCardDeck data={data} />
 
-            <div className="mt-7 flex flex-wrap items-center gap-2.5">
-              <Link href="/app/bots" className="btn btn-primary h-11 px-5 text-[12.5px]">
-                <Sparkles size={15} /> Wake a bot
-              </Link>
-              <Link href="/app/activity" className="btn btn-ghost h-11 px-5 text-[12.5px]">
-                Night log <ArrowRight size={14} />
-              </Link>
-            </div>
-          </div>
-
-          <div className="relative flex min-h-[260px] flex-col justify-between border-t border-white/[0.08] p-6 sm:p-7 lg:border-l lg:border-t-0">
-            <div className="flex items-center justify-between">
-              <span className="kicker">Overnight curve</span>
-              <span className="font-mono text-[8.5px] uppercase tracking-[0.14em] text-faint">7 days / now</span>
-            </div>
-            <div className="relative mt-4 flex-1">
-              <PortfolioChart
-                data={chartValues}
-                height={156}
-                showLabels={false}
-                className={cn("h-full", !hasCurve && "opacity-50")}
-              />
-              {!hasCurve ? (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <span className="rounded-full border border-white/10 bg-[#0c0e16]/80 px-3 py-1.5 text-[10px] text-muted backdrop-blur">
-                    Your curve starts with your first bot
-                  </span>
-                </div>
-              ) : null}
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-4 border-t border-white/[0.07] pt-4">
-              <div>
-                <p className="kicker">While you slept</p>
-                <p className={cn("num mt-1.5 text-[20px] font-medium", stats.todayPnl >= 0 ? "text-white" : "text-rose")}>
-                  {money(stats.todayPnl, currency, true)}
-                </p>
-              </div>
-              <div>
-                <p className="kicker">Trades</p>
-                <p className="num mt-1.5 text-[20px] font-medium text-white">{stats.todayTrades}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative ledger-strip border-t border-white/[0.08]">
-          <HeroStat label="Today" value={money(stats.todayPnl, currency, true)} tone={stats.todayPnl >= 0 ? "mint" : "rose"} />
-          <HeroStat label="Active bots" value={`${stats.activeCount}`} suffix="/ 5" />
-          <HeroStat label="Win rate / 7d" value={`${stats.winRate.toFixed(1)}`} suffix="%" />
-        </div>
+      <section className="ledger-strip overflow-hidden rounded-[24px] border border-white/[0.08] bg-white/[0.02]">
+        <HeroStat label="Today" value={money(stats.todayPnl, currency, true)} tone={stats.todayPnl >= 0 ? "mint" : "rose"} />
+        <HeroStat label="Active bots" value={`${stats.activeCount}`} suffix="/ 5" />
+        <HeroStat label="Win rate / 7d" value={`${stats.winRate.toFixed(1)}`} suffix="%" />
       </section>
 
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_350px] xl:gap-12">
         <div className="space-y-11">
-          <section>
-            <SectionHeading
-              title="On watch"
-              subtitle={`${activeRuns.length} of 5 slots filled`}
-              action={
-                activeRuns.length ? (
-                  <Link href="/app/bots" className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted hover:text-white">
-                    Manage <ChevronRight size={12} />
-                  </Link>
-                ) : null
-              }
-            />
-            {activeRuns.length ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {activeRuns.map((run) => (
-                  <BotRunCard key={run.id} run={run} />
-                ))}
-              </div>
-            ) : (
-              <EmptyWatch onStart={() => router.push("/app/bots/aurora/configure")} />
-            )}
-          </section>
-
           {idleBots.length ? (
             <section>
               <SectionHeading
@@ -329,34 +214,6 @@ function SectionHeading({
         {subtitle ? <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">{subtitle}</p> : null}
       </div>
       {action}
-    </div>
-  );
-}
-
-function EmptyWatch({ onStart }: { onStart: () => void }) {
-  return (
-    <div className="relative border-y border-white/[0.07] py-6">
-      <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-        <div className="flex -space-x-3">
-          {["aurora", "zen", "pulse"].map((slug, index) => {
-            const bot = getBot(slug)!;
-            return (
-              <span key={slug} style={{ zIndex: 3 - index }} className="relative">
-                <BotGlyph bot={bot} size={46} className="ring-4 ring-[#06070b]" dim={index > 0} />
-              </span>
-            );
-          })}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-medium text-white">Put your first bot on watch</p>
-          <p className="mt-1 max-w-md text-[12px] leading-relaxed text-muted">
-            Aurora starts with tight risk controls. The easiest first bot.
-          </p>
-        </div>
-        <button onClick={onStart} className="btn btn-primary h-10 shrink-0 px-4 text-[12px]">
-          <Sparkles size={14} /> Start Aurora
-        </button>
-      </div>
     </div>
   );
 }

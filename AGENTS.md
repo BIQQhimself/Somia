@@ -88,6 +88,14 @@ The shared engine is broker-agnostic and every bot uses it. Ports live in `src/l
 - The drawdown cool-off is one pause per drawdown episode. `guard_paused_until > 0` marks that the episode already paused, so `drawdownGuardLevel()` resumes at level 2 instead of re-pausing forever. `tests/safety.test.ts` covers this regression.
 - Deriv demo selection now uses global measured demo evidence, not simulated priors or a fresh per-run record. `src/lib/engine-v2/live-edge.ts` blocks combos below 60% measured win rate, non-positive overall/recent expectancy, or profit factor ≤ 1.05; a new bot gets a six-trade, $0.50-stake probe budget, and a bot with history but no proven combo stops probing. Real selection still requires the 500-trade gate and `MIN_WIN_RATE` (78.7%). The UI note is "Live edge gate: no setup currently clears the measured profitability gate. No order placed."
 
+## Dashboard live cards and local currency
+
+- `src/components/dashboard/LiveCardDeck.tsx` is the mobile-first dashboard deck: one portfolio card plus one card per running bot, capped by the existing five-slot rule. Cards are draggable/swipeable with framer-motion, stacked with `perspective`, `translateZ`, rotation and spring transitions. Keep the active card at offset 0 in the drag container and preserve the 64px side-card peek so the deck reads as 3D.
+- The deck uses `useLocalCurrency()` from `src/hooks/useLocalCurrency.ts`. It detects a currency from `Intl.Locale`/timezone, stores the choice in `localStorage`, caches USD rates for six hours and falls back to `FALLBACK_RATES` in `src/lib/fx.ts` if `/api/fx` is unavailable. Never block balance rendering on FX.
+- `/api/fx` proxies `open.er-api.com` with a six-hour revalidate and returns `{ base, rates, source, updatedAt }`. `source` is `live`, `cache` or `fallback`; the picker dot reflects it. Local equivalents are display-only and never feed stake, risk or settlement math.
+- `localMoney()` uses `Intl.NumberFormat` with local currency formatting. Do not append the currency code again next to a formatted currency value (for example, `NGN 1,614,838.60 NGN`).
+- The old hero stage and `BotRunCard` grid were removed from `/app`; the portfolio card owns the balance, curve, today/all-time P&L and the deck's primary CTAs. Keep the roster, night log, streak, badges and risk guard below the deck.
+
 ## Useful commands
 
 ```bash
@@ -138,3 +146,5 @@ npm run build
 - `src/lib/share-chart.ts` builds a deterministic candle replay from the trade's entry and exit. It is not broker tick history, so the public page labels it as reconstructed and shows the demo/simulated/real source.
 - `src/app/share/[token]/opengraph-image.tsx` renders the 1200×630 social preview with the same trade data. `generateMetadata` derives the canonical URL and OG image URL from the request host so WhatsApp previews work behind tunnels and in production.
 - `src/components/share/*` owns the public page, chart, and share buttons. `TradeDetailSheet` exposes the share action only after a trade settles. The public page shows a verified receipt strip (reference, source, contract, settlement time) and the canonical share URL is generated from `SOMNIA_PUBLIC_ORIGIN` when set.
+- `/s/[code]` is the short public link. `getTradeByShareCode()` matches the first eight characters after `tr_`, accepts `SOM-` or the bare code, and redirects to the signed `/share/[token]` page. Unknown, unclosed or ambiguous codes return 404.
+- The share barcode now encodes the short URL (`<origin>/s/<code>`), not the `SOM-XXXXXXXX` reference, so an iPhone camera opens the replay directly. Keep the origin short in production; long preview hostnames make Code 128 modules too dense to scan. `src/lib/share-barcode.ts` uses Code 128 at scale 2 with no embedded text and caches generated data URLs.

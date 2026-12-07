@@ -210,18 +210,20 @@ export function TradeShareView({ trade }: { trade: SharedTrade }) {
             </div>
 
             {trade.barcodeDataUrl ? (
-              <div className="relative mt-3 flex flex-col gap-2 rounded-2xl bg-white p-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 px-1">
-                  <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-black/45">Scan to verify</p>
-                  <p className="mt-0.5 font-mono text-[11px] font-semibold tracking-[0.08em] text-black">{reference}</p>
-                  <p className="mt-0.5 text-[8px] text-black/45">Barcode encodes this trade reference.</p>
+              <div className="relative mt-3 rounded-2xl bg-white p-3">
+                <div className="flex items-end justify-between gap-3 px-1">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-black/45">Scan to open</p>
+                    <p className="mt-0.5 font-mono text-[11px] font-semibold tracking-[0.08em] text-black">{reference}</p>
+                  </div>
+                  <p className="truncate font-mono text-[8px] text-black/45">{trade.shortUrl.replace(/^https?:\/\//, "")}</p>
                 </div>
                 {/* Data URLs cannot use the Next image optimizer. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={trade.barcodeDataUrl}
-                  alt={`Barcode for trade ${reference}`}
-                  className="h-20 w-auto max-w-full self-start rounded-sm sm:self-auto"
+                  alt={`Scannable barcode for ${trade.shortUrl}`}
+                  className="mt-2 h-auto w-full rounded-sm"
                 />
               </div>
             ) : null}

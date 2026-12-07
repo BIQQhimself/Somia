@@ -4,6 +4,8 @@ import type { ShareChart } from "./share-chart";
 export type SharedTrade = {
   token: string;
   sharePath: string;
+  shortPath: string;
+  shortUrl: string;
   reference: string;
   barcodeDataUrl: string;
   bot: BotDefinition | null;

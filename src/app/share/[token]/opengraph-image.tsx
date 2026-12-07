@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { requestPublicOrigin } from "@/lib/public-origin";
 import { getSharedTrade } from "@/lib/share";
 import { money } from "@/lib/utils";
 
@@ -164,7 +165,8 @@ function CandleChart({
 
 export default async function Image({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const trade = await getSharedTrade(token);
+  const origin = await requestPublicOrigin();
+  const trade = await getSharedTrade(token, origin);
 
   if (!trade) {
     return new ImageResponse(
@@ -394,9 +396,11 @@ export default async function Image({ params }: { params: Promise<{ token: strin
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 22 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ fontSize: 17, fontWeight: 700, color: "#e8eadf" }}>Scan to verify this trade.</div>
-            <div style={{ fontSize: 12, color: "#8e9187" }}>The barcode encodes the trade reference. See the candles on Somnia.</div>
-            <div style={{ display: "flex", marginTop: 2, fontSize: 15, fontWeight: 700, color: "#d7f36a" }}>somnia.app →</div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: "#e8eadf" }}>Scan to open this trade.</div>
+            <div style={{ fontSize: 12, color: "#8e9187" }}>Point your camera at the barcode to replay the candles.</div>
+            <div style={{ display: "flex", marginTop: 2, fontSize: 14, fontWeight: 700, color: "#d7f36a" }}>
+              {trade.shortUrl.replace(/^https?:\/\//, "")}
+            </div>
           </div>
           <div
             style={{
@@ -405,18 +409,18 @@ export default async function Image({ params }: { params: Promise<{ token: strin
               justifyContent: "center",
               background: "#ffffff",
               borderRadius: 16,
-              padding: "9px 14px",
-              minWidth: 328,
+              padding: "9px 12px",
+              minWidth: 430,
               minHeight: 78,
             }}
           >
             {trade.barcodeDataUrl ? (
               <img
                 src={trade.barcodeDataUrl}
-                alt="Scannable trade barcode"
-                width={300}
-                height={76}
-                style={{ width: 300, height: 76, objectFit: "contain" }}
+                alt={`Scannable barcode for ${trade.shortUrl}`}
+                width={410}
+                height={58}
+                style={{ width: 410, height: 58, objectFit: "contain" }}
               />
             ) : (
               <div style={{ display: "flex", fontSize: 14, color: "#11150a" }}>{trade.reference}</div>

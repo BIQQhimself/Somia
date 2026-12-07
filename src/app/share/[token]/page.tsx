@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { TradeShareView } from "@/components/share/TradeShareView";
+import { requestPublicOrigin } from "@/lib/public-origin";
 import { getSharedTrade } from "@/lib/share";
 import { money } from "@/lib/utils";
 
@@ -20,7 +20,8 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const { token } = await params;
-  const trade = await getSharedTrade(token);
+  const origin = await requestPublicOrigin();
+  const trade = await getSharedTrade(token, origin);
   if (!trade) {
     return { title: "Shared result · Somnia", robots: { index: false, follow: false } };
   }
@@ -32,12 +33,6 @@ export async function generateMetadata({
       ? `${trade.botName} turned ${money(trade.stake)} into ${money(trade.stake + trade.pnl)} on ${trade.marketLabel}`
       : `${trade.botName} closed a ${trade.marketLabel} trade in ${duration}`;
   const description = `Entry ${price(trade.entryPrice, decimals)} → exit ${price(trade.exitPrice, decimals)}. See the candle replay and start your own night shift with Somnia.`;
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  const protocol =
-    requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim() ??
-    (host?.startsWith("localhost") ? "http" : "https");
-  const origin = process.env.SOMNIA_PUBLIC_ORIGIN?.replace(/\/$/, "") ?? (host ? `${protocol}://${host}` : "https://somnia.app");
   const canonical = `${origin}${trade.sharePath}`;
   const image = `${canonical}/opengraph-image`;
 
@@ -64,7 +59,8 @@ export async function generateMetadata({
 
 export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const trade = await getSharedTrade(token);
+  const origin = await requestPublicOrigin();
+  const trade = await getSharedTrade(token, origin);
   if (!trade) notFound();
   return <TradeShareView trade={trade} />;
 }

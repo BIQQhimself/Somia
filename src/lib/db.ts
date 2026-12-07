@@ -1474,6 +1474,15 @@ export function getTradeById(id: string) {
   return getDb().prepare("SELECT * FROM trades WHERE id = ?").get(id) as TradeRow | undefined;
 }
 
+export function getTradeByShareCode(code: string) {
+  const normalized = code.replace(/^SOM-/i, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+  if (normalized.length !== 8) return undefined;
+  const rows = getDb()
+    .prepare("SELECT * FROM trades WHERE lower(substr(id, 4, 8)) = ? LIMIT 2")
+    .all(normalized) as TradeRow[];
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
 export function countTradesSince(
   userId: string,
   since: number,
